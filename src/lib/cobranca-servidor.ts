@@ -301,7 +301,7 @@ export async function cancelarRenovacao(contaId: string, agora = new Date()) {
 }
 
 /** B2 item 4: "A solicitação de cancelamento será confirmada por meio eletrônico." */
-async function confirmarCancelamento(contaId: string, ate: Date | null, devolucao: Reembolso | null) {
+export async function confirmarCancelamento(contaId: string, ate: Date | null, devolucao: Reembolso | null) {
   const donos = await db.membro.findMany({ where: { contaId, papel: "DONO" }, include: { usuario: true } });
   const data = (d: Date) => d.toLocaleDateString("pt-BR", { timeZone: "UTC" });
   const linhas = devolucao
@@ -544,7 +544,7 @@ export async function resumoAssinatura(contaId: string, agora = new Date()) {
   };
 }
 
-async function avisarDonos(contaId: string, tipo: "pago" | "atrasada" | "carencia", valor: string, link: string | null, carenciaAte: Date | null) {
+export async function avisarDonos(contaId: string, tipo: "pago" | "atrasada" | "carencia", valor: string, link: string | null, carenciaAte: Date | null) {
   const donos = await db.membro.findMany({ where: { contaId, papel: "DONO" }, include: { usuario: true } });
   const texto = {
     pago: `Recebemos o pagamento de ${reais(valor)}. Obrigado!\n\nVer as faturas: ${appUrl("/app/configuracoes?aba=cobranca")}`,
@@ -573,8 +573,7 @@ const emailsDaEquipe = () => (process.env.PAINEL_EMAILS ?? "").split(",").map((e
  * Avisa a equipe (PAINEL_EMAILS) que uma fatura foi marcada para revisão. Sem conta no aviso: não aparece na
  * central de avisos do cliente. Falha no envio não desfaz nada (a fatura continua listada no painel interno).
  */
-async function avisarEquipeRevisao(faturaIds: string[]) {
-  const para = emailsDaEquipe();
+export async function avisarEquipeRevisao(faturaIds: string[], para = emailsDaEquipe()) {
   if (!faturaIds.length || !para.length) return;
   const faturas = await db.fatura.findMany({ where: { id: { in: faturaIds }, revisao: { not: null } }, include: { conta: { select: { nome: true } } } });
   for (const f of faturas) {

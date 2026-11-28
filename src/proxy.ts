@@ -4,6 +4,10 @@ import { rotaEscondida } from "@/lib/chaves";
 
 /** S3: CSP por requisição. Páginas dinâmicas ganham nonce; as estáticas, a política sem nonce. */
 export function proxy(req: NextRequest) {
+  // Endereço provisório (<ip>.sslip.io): manda as páginas para o domínio oficial, para o Google não indexar uma cópia.
+  // /api fica de fora do matcher, então webhooks antigos que apontem para o sslip.io continuam funcionando.
+  const oficial = enderecoOficial(req.headers.get("host"));
+  if (oficial) return NextResponse.redirect(new URL(req.nextUrl.pathname + req.nextUrl.search, oficial), 301);
   // A6: chave esconde, nunca apaga. Rotas escondidas: 404 no site, Hoje dentro do app.
   const escondida = rotaEscondida(req.nextUrl.pathname);
   if (escondida === "hoje") return NextResponse.redirect(new URL("/app/hoje", req.url));
@@ -26,6 +30,18 @@ export function proxy(req: NextRequest) {
   res.headers.set("Content-Security-Policy", csp);
   res.headers.set("x-request-id", requisicao);
   return res;
+}
+
+/** Domínio oficial (APP_URL) quando a requisição chega pelo endereço provisório sslip.io; senão, null. */
+export function enderecoOficial(host: string | null): string | null {
+  const app = process.env.APP_URL;
+  if (!host || !app || !/\.sslip\.io(:\d+)?$/i.test(host)) return null;
+  try {
+    const u = new URL(app);
+    return u.host.toLowerCase() === host.toLowerCase() ? null : u.origin;
+  } catch {
+    return null;
+  }
 }
 
 export const config = {
