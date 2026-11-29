@@ -59,13 +59,17 @@ export function medianaDiasMontagem(pedidos: { criadoEm: Date; geradoEm: Date | 
   return Math.round(m * 10) / 10;
 }
 
-/** Quem vê o painel: e-mails em PAINEL_EMAILS (separados por vírgula). */
-export function podeVerPainel(email: string): boolean {
-  const lista = (process.env.PAINEL_EMAILS ?? "")
+/** E-mails da equipe (PAINEL_EMAILS, separados por vírgula), em minúsculas. */
+export function emailsDoPainel(): string[] {
+  return (process.env.PAINEL_EMAILS ?? "")
     .split(",")
     .map((e) => e.trim().toLowerCase())
     .filter(Boolean);
-  return lista.includes(email.toLowerCase());
+}
+
+/** Quem vê o painel: e-mails em PAINEL_EMAILS. */
+export function podeVerPainel(email: string): boolean {
+  return emailsDoPainel().includes(email.toLowerCase());
 }
 
 // ---------------------------------------------------------------------------

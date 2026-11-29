@@ -10,7 +10,7 @@ import {
   margemEmReais,
   medianaDiasMontagem,
   novasPagantes,
-  podeVerPainel,
+  podeVerPainel, emailsDoPainel,
   recuperadoNoPrazoPorMes,
   resultadoSeanEllis,
   retencao,
@@ -81,7 +81,12 @@ export default async function PainelInterno() {
   // F2: ativação (contas reais: sem demonstração e sem as contas só com empresas de exemplo)
   const contasReais = await db.conta.findMany({
     // conta nova sem empresa ainda conta; contas só com empresas de exemplo (modelos do seed) ficam fora
-    where: { demo: false, OR: [{ empresas: { none: {} } }, { empresas: { some: { exemplo: false } } }] },
+    // a conta interna da equipe (dono em PAINEL_EMAILS) também fica fora: não é cliente
+    where: {
+      demo: false,
+      OR: [{ empresas: { none: {} } }, { empresas: { some: { exemplo: false } } }],
+      NOT: { membros: { some: { usuario: { email: { in: emailsDoPainel(), mode: "insensitive" } } } } },
+    },
     select: {
       id: true,
       nome: true,
