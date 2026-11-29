@@ -124,7 +124,7 @@ ou como pacote por contrato. Código: `src/lib/acesso-plano.ts` (regras), `src/l
 
 ## Preços revistos e Piloto acompanhado (29/11/2026)
 
-Revisão de preços do conselho (`D:\Equapar\Conselho-precos-29-11.md`), opção 1 escolhida pelo dono (mudar em duas fases):
+Revisão de preços do conselho (`D:\Equapar\Conselho\5-precos-29-11.md`), opção 1 escolhida pelo dono (mudar em duas fases):
 - **Publicado agora (comercial, termos §1):** Carteira R$ 6 por posto, mínimo R$ 497; pacote Jornada R$ 1.490 / R$ 2.490.
 - **Piloto acompanhado** com o mesmo preço e o mesmo crédito do §7 dos termos (R$ 1.500, crédito integral no anual em 60 dias). Agora inclui sessão de abertura e sessão de trabalho em até `PRECOS.pilotoSessaoDiasUteis` (7) dias úteis.
 - **Piloto pago:** `avisarInicioPiloto` avisa a equipe (`PAINEL_EMAILS`) para agendar a sessão e manda ao Dono a lista do que separar.
