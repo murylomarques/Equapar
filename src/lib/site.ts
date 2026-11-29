@@ -53,6 +53,13 @@ export const EMAIL_DEMO = "demonstracao@equapar.local";
 /** 5.2: conta modelo da demonstração de assessoria (vários clientes fictícios), criada pelo seed. Ninguém entra nela. */
 export const EMAIL_DEMO_ASSESSORIA = "demonstracao-assessoria@equapar.local";
 
+/** Página pública da Equapar no LinkedIn (rodapé e JSON-LD "sameAs"). SITE_LINKEDIN troca o endereço; "-" esconde. */
+export function linkedinSite(): string | null {
+  const v = process.env.SITE_LINKEDIN?.trim();
+  if (v === "-") return null;
+  return v && /^https:\/\/([a-z]+\.)?linkedin\.com\//i.test(v) ? v : "https://www.linkedin.com/company/equapar";
+}
+
 /** B4: canais de contato a partir do ambiente (valores reais nunca ficam no código). */
 export const MENSAGEM_WHATSAPP = "Olá! Vim pelo site da Equapar e quero saber mais.";
 export function contatoSite() {
@@ -64,6 +71,8 @@ export function contatoSite() {
     whatsapp: whatsapp || null,
     whatsappLink: whatsapp ? `https://wa.me/${whatsapp}?text=${encodeURIComponent(MENSAGEM_WHATSAPP)}` : null,
     agendaUrl: process.env.SITE_AGENDA_URL?.trim() || null,
+    // página da empresa no LinkedIn (pública); SITE_LINKEDIN="-" esconde o link
+    linkedin: linkedinSite(),
   };
 }
 

@@ -49,6 +49,11 @@
 .site-rodape a {
   color: var(--papel);
 }
+.rodape-linkedin {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
 /* só vertical: com .site-largura no mesmo elemento, a margem lateral (16/32 px) precisa continuar valendo */
 .secao {
   padding-block: 64px;

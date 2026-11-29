@@ -28,6 +28,7 @@ export function jsonLdEquapar() {
     name: "Equapar",
     url,
     logo: `${url}/equapar-logo.svg`,
+    ...(contatoSite().linkedin ? { sameAs: [contatoSite().linkedin] } : {}),
     ...(emailConfigurado ? { email: contatoSite().email } : {}),
     ...(e.cnpj ? { legalName: e.razaoSocial, taxID: e.cnpj } : {}),
     ...(e.cnpj && e.endereco ? { address: e.endereco } : {}),

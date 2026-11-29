@@ -66,3 +66,19 @@ describe("B1: dados da empresa pelo ambiente", () => {
     expect(remetentePadrao()).toBe("Equapar Avisos <avisos@exemplo.local>");
   });
 });
+
+describe("LinkedIn da Equapar", () => {
+  afterEach(() => vi.unstubAllEnvs());
+  it("padrão é a página da empresa; SITE_LINKEDIN troca (só linkedin.com) e \"-\" esconde", async () => {
+    const { linkedinSite } = await import("./site");
+    vi.stubEnv("SITE_LINKEDIN", "");
+    expect(linkedinSite()).toBe("https://www.linkedin.com/company/equapar");
+    expect(contatoSite().linkedin).toBe("https://www.linkedin.com/company/equapar");
+    vi.stubEnv("SITE_LINKEDIN", "https://www.linkedin.com/company/outra");
+    expect(linkedinSite()).toBe("https://www.linkedin.com/company/outra");
+    vi.stubEnv("SITE_LINKEDIN", "https://exemplo.local/x");
+    expect(linkedinSite()).toBe("https://www.linkedin.com/company/equapar");
+    vi.stubEnv("SITE_LINKEDIN", "-");
+    expect(linkedinSite()).toBeNull();
+  });
+});
