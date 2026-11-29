@@ -57,8 +57,8 @@ const PLANOS = [
   { valor: "GRATIS", titulo: "Sem plano (só consulta)", descricao: "Carteira e prazos para consulta. Montar pedidos, gerar documentos e receber avisos de prazo exigem o Piloto ou a assinatura." },
   {
     valor: "PILOTO",
-    titulo: "Piloto",
-    descricao: `${brl0(PRECOS.pilotoPorPedido)} pelo 1º pedido, de um contrato com até ${PRECOS.pilotoPostosIncluidos} postos, com acesso por ${PRECOS.pilotoAcessoDias} dias. Abatido se assinar o anual em até ${PRECOS.pilotoAbatimentoDias} dias.`,
+    titulo: "Piloto acompanhado",
+    descricao: `${brl0(PRECOS.pilotoPorPedido)} pelo 1º pedido, montado com a nossa equipe (contrato de até ${PRECOS.pilotoPostosIncluidos} postos, acesso por ${PRECOS.pilotoAcessoDias} dias). Abatido se assinar o anual em até ${PRECOS.pilotoAbatimentoDias} dias.`,
   },
   {
     valor: "CARTEIRA",

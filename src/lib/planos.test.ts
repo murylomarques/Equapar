@@ -4,9 +4,9 @@ import { precoJornada40 } from "./precos";
 
 describe("4.2: preços", () => {
   afterEach(() => vi.unstubAllEnvs());
-  it("Carteira: R$ 4 por posto, mínimo R$ 297", () => {
-    expect(valorDoPlano("CARTEIRA", { postos: 10, ciclo: "MENSAL" }).toFixed(2)).toBe("297.00");
-    expect(valorDoPlano("CARTEIRA", { postos: 375, ciclo: "MENSAL" }).toFixed(2)).toBe("1500.00");
+  it("Carteira: R$ 6 por posto, mínimo R$ 497", () => {
+    expect(valorDoPlano("CARTEIRA", { postos: 10, ciclo: "MENSAL" }).toFixed(2)).toBe("497.00");
+    expect(valorDoPlano("CARTEIRA", { postos: 375, ciclo: "MENSAL" }).toFixed(2)).toBe("2250.00");
   });
   it("Assessoria R$ 1.497; sem plano: zero; Piloto: R$ 1.500 (valor único)", () => {
     expect(valorDoPlano("ASSESSORIA", { postos: 0, ciclo: "MENSAL" }).toFixed(2)).toBe("1497.00");
@@ -14,14 +14,14 @@ describe("4.2: preços", () => {
     expect(valorDoPlano("PILOTO", { postos: 50, ciclo: "MENSAL" }).toFixed(2)).toBe("1500.00");
   });
   it("anual = 12 meses pelo preço de 10 (configurável de 1 a 12; fora disso, 10)", () => {
-    expect(valorDoPlano("CARTEIRA", { postos: 60, ciclo: "ANUAL" }).toFixed(2)).toBe("2970.00");
-    expect(valorDoPlano("CARTEIRA", { postos: 200, ciclo: "ANUAL" }).toFixed(2)).toBe("8000.00");
+    expect(valorDoPlano("CARTEIRA", { postos: 60, ciclo: "ANUAL" }).toFixed(2)).toBe("4970.00");
+    expect(valorDoPlano("CARTEIRA", { postos: 200, ciclo: "ANUAL" }).toFixed(2)).toBe("12000.00");
     expect(valorDoPlano("ASSESSORIA", { postos: 0, ciclo: "ANUAL" }).toFixed(2)).toBe("14970.00");
     vi.stubEnv("MESES_PAGOS_ANUAL", "12");
-    expect(valorDoPlano("CARTEIRA", { postos: 60, ciclo: "ANUAL" }).toFixed(2)).toBe("3564.00");
+    expect(valorDoPlano("CARTEIRA", { postos: 60, ciclo: "ANUAL" }).toFixed(2)).toBe("5964.00");
     for (const invalido of ["0", "13", "-5", "10.5", "abc"]) {
       vi.stubEnv("MESES_PAGOS_ANUAL", invalido);
-      expect(valorDoPlano("CARTEIRA", { postos: 60, ciclo: "ANUAL" }).toFixed(2)).toBe("2970.00");
+      expect(valorDoPlano("CARTEIRA", { postos: 60, ciclo: "ANUAL" }).toFixed(2)).toBe("4970.00");
     }
   });
   it("Assessoria: R$ 1.497 até 1.500 postos somados; R$ 1 por posto acima", () => {
@@ -30,10 +30,10 @@ describe("4.2: preços", () => {
     expect(valorDoPlano("ASSESSORIA", { postos: 2000, ciclo: "MENSAL" }).toFixed(2)).toBe("1997.00");
   });
   it("Jornada 40h avulsa por faixa de postos do contrato", () => {
-    expect(precoJornada40(1)).toBe(990);
-    expect(precoJornada40(30)).toBe(990);
-    expect(precoJornada40(31)).toBe(1990);
-    expect(precoJornada40(100)).toBe(1990);
+    expect(precoJornada40(1)).toBe(1490);
+    expect(precoJornada40(30)).toBe(1490);
+    expect(precoJornada40(31)).toBe(2490);
+    expect(precoJornada40(100)).toBe(2490);
     expect(precoJornada40(101)).toBeNull();
   });
 });

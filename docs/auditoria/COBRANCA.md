@@ -117,7 +117,20 @@ ou como pacote por contrato. Código: `src/lib/acesso-plano.ts` (regras), `src/l
 
 **Pacote Jornada 40 horas:**
 - Incluído em Carteira ou Assessoria no ciclo anual. Nos demais, compra por contrato no passo 5 do pedido da jornada (só o Dono) ou pela equipe (`cobranca-manual.ts jornada <email> <contrato> [--valor V]`).
-- Preço pela faixa de postos do contrato (`PRECOS.jornada40Faixas`: R$ 990 até 30, R$ 1.990 até 100); acima, sob consulta (só a equipe abre, com valor combinado).
+- Preço pela faixa de postos do contrato (`PRECOS.jornada40Faixas`: R$ 1.490 até 30, R$ 2.490 até 100, desde 29/11/2026); acima, sob consulta (só a equipe abre, com valor combinado).
 - Fatura com `produto="JORNADA40"` e `contratoId`, sem plano e sem período: o pagamento só registra; o direito é "fatura PAGA do pacote daquele contrato" (estorno integral tira). A compra de plano não cancela o pacote em aberto, e o pacote em aberto não trava a renovação.
 
 **Pontos para o advogado:** o acesso de 60 dias do Piloto e o pacote da jornada aparecem na oferta aceita na compra (termos, §1), mas não estão escritos nos termos (§7 fala do Piloto sem prazo; a jornada não é citada).
+
+## Preços revistos e Piloto acompanhado (29/11/2026)
+
+Revisão de preços do conselho (`D:\Equapar\Conselho-precos-29-11.md`), opção 1 escolhida pelo dono (mudar em duas fases):
+- **Publicado agora (comercial, termos §1):** Carteira R$ 6 por posto, mínimo R$ 497; pacote Jornada R$ 1.490 / R$ 2.490.
+- **Piloto acompanhado** com o mesmo preço e o mesmo crédito do §7 dos termos (R$ 1.500, crédito integral no anual em 60 dias). Agora inclui sessão de abertura e sessão de trabalho em até `PRECOS.pilotoSessaoDiasUteis` (7) dias úteis.
+- **Piloto pago:** `avisarInicioPiloto` avisa a equipe (`PAINEL_EMAILS`) para agendar a sessão e manda ao Dono a lista do que separar.
+- **Esperando o advogado** (`D:\Equapar\Conselho\Pedido ao advogado - preços e garantia (29-11-2026).md`):
+  - Piloto a R$ 1.900 / R$ 2.900 com crédito de R$ 1.000 em 30 dias;
+  - garantia condicionada a nenhum pedido emitido, com garantia de correção depois e aviso em tela antes de gerar;
+  - permanência mínima de 3 meses no mensal;
+  - Assessoria a R$ 1.997.
+- **Brecha conhecida até lá:** a garantia (§3) devolve tudo mesmo depois de gerado o pedido.

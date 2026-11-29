@@ -35,18 +35,18 @@ const evt = () => `t-${contaId}-${++seq}`;
 const fatura = (id: string) => db.fatura.findUniqueOrThrow({ where: { id } });
 
 describe("abatimento do Piloto no anual", () => {
-  it("anual da Carteira em até 60 dias: R$ 2.970 − R$ 1.500 = R$ 1.470, marcado na descrição", async () => {
+  it("anual da Carteira em até 60 dias: R$ 4.970 − R$ 1.500 = R$ 3.470, marcado na descrição", async () => {
     const r = await abrirCobrancaDoPlano(contaId, "CARTEIRA", "ANUAL", "PIX", email, new Date(inicioPiloto.getTime() + 30 * dia), { analiseManual: true });
     const f = await fatura(r.faturaId);
-    expect(f.valor.toFixed(2)).toBe("1470.00");
+    expect(f.valor.toFixed(2)).toBe("3470.00");
     expect(f.descricao).toContain(MARCA_ABATIMENTO_PILOTO);
   });
 
   it("depois de 60 dias, ou no mensal, não abate", async () => {
     const tarde = await abrirCobrancaDoPlano(contaId, "CARTEIRA", "ANUAL", "PIX", email, new Date(inicioPiloto.getTime() + 61 * dia), { analiseManual: true });
-    expect((await fatura(tarde.faturaId)).valor.toFixed(2)).toBe("2970.00");
+    expect((await fatura(tarde.faturaId)).valor.toFixed(2)).toBe("4970.00");
     const mensal = await abrirCobrancaDoPlano(contaId, "CARTEIRA", "MENSAL", "PIX", email, new Date(inicioPiloto.getTime() + 10 * dia), { analiseManual: true });
-    expect((await fatura(mensal.faturaId)).valor.toFixed(2)).toBe("297.00");
+    expect((await fatura(mensal.faturaId)).valor.toFixed(2)).toBe("497.00");
   });
 
   it("abate uma vez só: com o anual abatido pago, a próxima compra anual vem cheia", async () => {
@@ -60,6 +60,6 @@ describe("abatimento do Piloto no anual", () => {
   it("Piloto estornado não abate", async () => {
     await db.fatura.updateMany({ where: { contaId, plano: "PILOTO" }, data: { valorEstornado: "1500.00" } });
     const r = await abrirCobrancaDoPlano(contaId, "CARTEIRA", "ANUAL", "PIX", email, new Date(inicioPiloto.getTime() + 5 * dia), { analiseManual: true });
-    expect((await fatura(r.faturaId)).valor.toFixed(2)).toBe("2970.00");
+    expect((await fatura(r.faturaId)).valor.toFixed(2)).toBe("4970.00");
   });
 });

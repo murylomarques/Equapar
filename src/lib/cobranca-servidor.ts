@@ -228,7 +228,7 @@ export async function abrirCobrancaDoPlano(
         referencia: agora.toISOString().slice(0, 7),
         descricao:
           plano === "PILOTO"
-            ? `Piloto: primeiro pedido de repactuação (contrato de até ${pilotoPostos} postos), acesso por ${PRECOS.pilotoAcessoDias} dias`
+            ? `Piloto acompanhado: primeiro pedido de repactuação montado com a equipe (contrato de até ${pilotoPostos} postos), acesso por ${PRECOS.pilotoAcessoDias} dias`
             : `Plano ${plano.toLowerCase()} (${ciclo === "ANUAL" ? "anual" : "mensal"})${abatimento.gt(0) ? `, ${MARCA_ABATIMENTO_PILOTO} de ${reais(abatimento.toFixed(2))}` : ""}`,
         valor: valor.toFixed(2),
         postos,
@@ -449,12 +449,14 @@ export async function processarEventoPagamento(opts: {
       }
       await sincronizarPlano(tx, f.contaId, agora);
       if (opts.eventoId) await tx.eventoCobranca.update({ where: { id: opts.eventoId }, data: { resultado: t.motivo, faturaId: f.id } });
-      return { resultado: t.mudou ? ("processado" as const) : ("ignorado" as const), motivo: t.motivo, contaId: f.contaId, valor: f.valor.toString(), link: f.linkPagamento, avisar, carenciaAte, revisar: t.mudou && t.revisao ? f.id : null };
+      return { resultado: t.mudou ? ("processado" as const) : ("ignorado" as const), motivo: t.motivo, contaId: f.contaId, valor: f.valor.toString(), link: f.linkPagamento, avisar, carenciaAte, revisar: t.mudou && t.revisao ? f.id : null, plano: f.plano };
     },
     { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted },
   );
   if ("revisar" in r && r.revisar) await avisarEquipeRevisao([r.revisar]);
   if ("avisar" in r && r.avisar) await avisarDonos(r.contaId, r.avisar, r.valor, r.link, r.carenciaAte);
+  // Piloto acompanhado: a equipe agenda a sessão de abertura; o cliente recebe o que separar
+  if ("avisar" in r && r.avisar === "pago" && r.plano === "PILOTO") await avisarInicioPiloto(r.contaId);
   if ("avisar" in r && r.avisar === "pago") await registrarEvento("pagamento_confirmado", {});
   return r.resultado;
 }
@@ -696,4 +698,50 @@ export async function abrirCobrancaPacoteJornada(
   }, TX_COM_GATEWAY);
   await registrarEvento("cobranca_aberta", { produto: PRODUTO_JORNADA });
   return { faturaId: f.id, link: f.linkPagamento ?? "", valor: f.valor.toFixed(2), modo: cobranca().modo };
+}
+
+/** Piloto pago (acompanhado): avisa a equipe para agendar a sessão de abertura e diz ao cliente o que separar. Falha no envio não desfaz o pagamento. */
+export async function avisarInicioPiloto(contaId: string, para = emailsDaEquipe()) {
+  const conta = await db.conta.findUniqueOrThrow({ where: { id: contaId }, include: { membros: { where: { papel: "DONO" }, include: { usuario: true } }, empresas: { take: 1 } } });
+  const dono = conta.membros[0]?.usuario;
+  const ate = conta.planoVigenteAte?.toLocaleDateString("pt-BR", { timeZone: "UTC" }) ?? "";
+  for (const destino of para)
+    await enviar({
+      contaId: null,
+      chave: `PILOTO_EQUIPE:${contaId}`,
+      tipo: "REVISAO_COBRANCA",
+      canal: "EMAIL",
+      destino,
+      assunto: `Equapar: Piloto pago (${conta.empresas[0]?.razaoSocial ?? conta.nome}) · agendar a sessão`,
+      corpo: [
+        `Piloto pago. Agende a sessão de abertura (até 1 dia útil) e a sessão de trabalho (em até ${PRECOS.pilotoSessaoDiasUteis} dias úteis depois de receber a planilha e a convenção).`,
+        "",
+        `Conta: ${conta.nome}`,
+        ...(dono ? [`Dono: ${dono.nome} <${dono.email}>`] : []),
+        `Acesso do Piloto até: ${ate}`,
+        "",
+        `Painel interno: ${appUrl("/app/interno")}`,
+      ].join("\n"),
+    }).catch((e) => registrar("erro", "aviso_piloto_equipe", { contaId, erro: e instanceof Error ? e.message : String(e) }));
+  if (dono)
+    await enviar({
+      contaId,
+      chave: `PILOTO_CLIENTE:${contaId}`,
+      tipo: "COBRANCA",
+      canal: "EMAIL",
+      destino: dono.email,
+      assunto: "Seu Piloto da Equapar começou",
+      corpo: [
+        `Olá, ${dono.nome.split(" ")[0]}.`,
+        "",
+        `O pagamento foi confirmado e o seu Piloto começou (acesso até ${ate}). Vamos montar o primeiro pedido de repactuação junto com você.`,
+        "",
+        "Em até 1 dia útil entramos em contato para marcar a sessão de abertura. Para adiantar, separe:",
+        "- a planilha de custos atual do contrato (Excel ou PDF);",
+        "- a convenção coletiva nova (PDF) e a anterior;",
+        "- o contrato e o último termo aditivo ou apostilamento.",
+        "",
+        `Se preferir, já pode começar em ${appUrl("/app/hoje")}.`,
+      ].join("\n"),
+    }).catch((e) => registrar("erro", "aviso_piloto_cliente", { contaId, erro: e instanceof Error ? e.message : String(e) }));
 }

@@ -115,7 +115,7 @@ describe("P0: cancelamento e downgrade", () => {
     await renovarAssinaturas(new Date(vigente.getTime() - 2 * dia));
     const renov = await db.fatura.findFirstOrThrow({ where: { contaId, renovacao: true, status: "ABERTA" } });
     expect(renov).toMatchObject({ plano: "CARTEIRA" });
-    expect(renov.valor.toString()).toBe("297");
+    expect(renov.valor.toString()).toBe("497");
     await processarEventoPagamento({ faturaId: renov.id, evento: "PAGO", eventoId: evt(), agora: new Date(vigente.getTime() + dia) });
     await renovarAssinaturas(new Date(vigente.getTime() + dia));
     expect((await conta()).plano).toBe("CARTEIRA");

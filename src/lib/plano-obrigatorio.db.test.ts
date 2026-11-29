@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "./db";
-import { abrirCobrancaDoPlano, abrirCobrancaPacoteJornada, processarEventoPagamento, renovarAssinaturas, temPacoteJornada } from "./cobranca-servidor";
+import { abrirCobrancaDoPlano, abrirCobrancaPacoteJornada, processarEventoPagamento, temPacoteJornada } from "./cobranca-servidor";
 import { bloqueioGerar, bloqueioMontar } from "./acesso-plano";
 
 
@@ -87,6 +87,8 @@ describe("Piloto comprável", () => {
     expect(c.pilotoInicio?.getTime()).toBe(t0.getTime());
     expect(c.planoVigenteAte?.getTime()).toBe(t0.getTime() + 60 * dia);
     expect(c.ciclo).toBe("MENSAL"); // o ciclo da assinatura não vira "PILOTO"
+    // Piloto acompanhado: o Dono recebe o que separar para a sessão de abertura
+    expect(await db.aviso.count({ where: { destino: email, assunto: "Seu Piloto da Equapar começou" } })).toBe(1);
   });
 
   it("um Piloto por conta", async () => {
@@ -117,8 +119,8 @@ describe("Piloto comprável", () => {
     await pagar(r.faturaId, t0);
     const quando = new Date(t0.getTime() + 20 * dia);
     const anual = await abrirCobrancaDoPlano(contaId, "CARTEIRA", "ANUAL", "PIX", email, quando);
-    // 260 postos × R$ 4 × 10 = R$ 10.400 − R$ 1.500
-    expect((await db.fatura.findUniqueOrThrow({ where: { id: anual.faturaId } })).valor.toFixed(2)).toBe("8900.00");
+    // 260 postos × R$ 6 × 10 = R$ 15.600 − R$ 1.500
+    expect((await db.fatura.findUniqueOrThrow({ where: { id: anual.faturaId } })).valor.toFixed(2)).toBe("14100.00");
     await pagar(anual.faturaId, quando);
     const c = await conta();
     expect(c.plano).toBe("CARTEIRA");
@@ -128,7 +130,7 @@ describe("Piloto comprável", () => {
   it("o Piloto acaba sozinho em 60 dias: a conta fica sem plano e o Piloto não renova", async () => {
     const r = await abrirCobrancaDoPlano(contaId, "PILOTO", "MENSAL", "PIX", email, t0);
     await pagar(r.faturaId, t0);
-    await renovarAssinaturas(new Date(t0.getTime() + 61 * dia));
+    // (renovarAssinaturas é global: não roda aqui para não mexer nas contas dos outros testes; ela só renova Carteira e Assessoria)
     await db.$transaction((tx) => import("./cobranca-servidor").then((m) => m.sincronizarPlano(tx, contaId, new Date(t0.getTime() + 61 * dia))));
     expect((await conta()).plano).toBe("GRATIS");
     expect(await db.fatura.count({ where: { contaId, renovacao: true } })).toBe(0);
@@ -141,10 +143,10 @@ describe("Jornada 40 horas", () => {
     return bloqueioGerar(await ctx(), { id: p.id, gatilho: p.gatilho, contrato: { id: contratoId, postos } });
   };
 
-  it("Carteira mensal: pacote por contrato pela faixa (R$ 990 até 30, R$ 1.990 até 100, sob consulta acima)", async () => {
+  it("Carteira mensal: pacote por contrato pela faixa (R$ 1.490 até 30, R$ 2.490 até 100, sob consulta acima)", async () => {
     await db.conta.update({ where: { id: contaId }, data: { plano: "CARTEIRA", ciclo: "MENSAL" } });
-    expect(await jornadaBloqueio(c30, 30)).toMatchObject({ motivo: "PACOTE_JORNADA", valor: 990 });
-    expect(await jornadaBloqueio(c80, 80)).toMatchObject({ motivo: "PACOTE_JORNADA", valor: 1990 });
+    expect(await jornadaBloqueio(c30, 30)).toMatchObject({ motivo: "PACOTE_JORNADA", valor: 1490 });
+    expect(await jornadaBloqueio(c80, 80)).toMatchObject({ motivo: "PACOTE_JORNADA", valor: 2490 });
     expect((await jornadaBloqueio(c150, 150))?.motivo).toBe("JORNADA_CONSULTA");
     await expect(abrirCobrancaPacoteJornada(contaId, c150, "PIX", email, t0)).rejects.toThrow(/sob consulta/);
   });

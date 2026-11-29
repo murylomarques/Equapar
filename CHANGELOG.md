@@ -2,6 +2,12 @@
 
 Registra principalmente mudanças de **regra de cálculo** (versão em `VERSAO_REGRA`, `src/lib/calculo/motor.ts`) e de comportamento que o cliente percebe.
 
+## Preços revistos (29/11/2026, noite)
+
+- Carteira: **R$ 6 por posto, mínimo R$ 497** (era R$ 4 e R$ 297). Pacote Jornada: **R$ 1.490 / R$ 2.490** (era R$ 990 / R$ 1.990). Anual segue 12 pelo preço de 10.
+- **Piloto acompanhado**, com o mesmo preço e o mesmo crédito: sessão de abertura e sessão de trabalho com a equipe em até 7 dias úteis. Pago o Piloto, a equipe é avisada para agendar, e o Dono recebe o que separar.
+- Preço do Piloto, garantia e permanência no mensal: esperando o advogado.
+
 ## Plano obrigatório (29/11/2026)
 
 ### Regra de cálculo

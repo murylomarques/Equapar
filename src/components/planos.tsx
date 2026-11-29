@@ -41,18 +41,18 @@ export function TabelaPlanos({ exemploCarteira = true, comparar = false }: { exe
           </div>
         </div>
         <div className="plano">
-          <h3 className="mb-0">Piloto</h3>
-          <p className="plano-para">Para resolver um pedido real agora.</p>
+          <h3 className="mb-0">Piloto acompanhado</h3>
+          <p className="plano-para">Para fazer o primeiro pedido junto com a nossa equipe, com segurança.</p>
           <div className="preco">
             <span style={{ whiteSpace: "nowrap" }}>{r$(PRECOS.pilotoPorPedido)}</span>
           </div>
           <small className="plano-unidade">
-            pelo 1º pedido, contrato de até {PRECOS.pilotoPostosIncluidos} postos, acesso por {PRECOS.pilotoAcessoDias} dias
+            pelo 1º pedido, montado com você; contrato de até {PRECOS.pilotoPostosIncluidos} postos, acesso por {PRECOS.pilotoAcessoDias} dias
           </small>
           {/* C3: os mesmos termos do texto aprovado, em três pontos como nos outros planos */}
           <ul>
-            <li>Organização de documentos e prazos</li>
-            <li>Consolidação dos dados e geração da memória de cálculo e dos arquivos editáveis</li>
+            <li>Sessão de abertura e sessão de trabalho com a nossa equipe, em até {PRECOS.pilotoSessaoDiasUteis} dias úteis depois de recebermos a planilha e a convenção</li>
+            <li>Memória de cálculo e arquivos editáveis prontos para protocolar</li>
             <li>Conferência e protocolo feitos por você</li>
           </ul>
           <p className="legenda mb-0">
@@ -161,7 +161,7 @@ export function TabelaPlanos({ exemploCarteira = true, comparar = false }: { exe
               </thead>
               <tbody>
                 {[
-                  ["Alcance", "Consulta pontual", "Um pedido real", "Todos os contratos, todo mês", "Todos os contratos de vários clientes"],
+                  ["Alcance", "Consulta pontual", "Um pedido real, montado com você", "Todos os contratos, todo mês", "Todos os contratos de vários clientes"],
                   ["Como se paga", "Consulta grátis, sem cadastro (não é plano)", `${r$(PRECOS.pilotoPorPedido)} pelo 1º pedido (até ${PRECOS.pilotoPostosIncluidos} postos)`, `${r$(porPosto)} por posto ao mês, mínimo ${r$(min)}`, `${r$(PRECOS.assessoria)} por mês até ${PRECOS.assessoriaPostosIncluidos.toLocaleString("pt-BR")} postos; ${r$(PRECOS.assessoriaPorPostoExtra)} por posto acima`],
                   ["Contratos e prazos do PNCP pelo CNPJ", "Sim", "Sim", "Sim", "Sim"],
                   ["Memória de cálculo e arquivos editáveis", "Não", "Sim", "Sim", "Sim"],

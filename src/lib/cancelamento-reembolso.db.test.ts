@@ -45,18 +45,18 @@ describe("cancelamento com devolução (B1)", () => {
     const id = await assinarPago("ANUAL");
     expect((await previaCancelamento(contaId, em(10)))?.tipo).toBe("GARANTIA");
     const r = await cancelarRenovacao(contaId, em(10));
-    expect(r.devolucao).toMatchObject({ tipo: "GARANTIA", valor: "2970.00" });
+    expect(r.devolucao).toMatchObject({ tipo: "GARANTIA", valor: "4970.00" });
     const f = await db.fatura.findUniqueOrThrow({ where: { id } });
     expect(f.revisao).toBe("REEMBOLSO_GARANTIA");
-    expect(f.valorReembolsar?.toFixed(2)).toBe("2970.00");
+    expect(f.valorReembolsar?.toFixed(2)).toBe("4970.00");
     expect(f.periodoFim?.getTime()).toBe(em(10).getTime());
     expect((await db.conta.findUniqueOrThrow({ where: { id: contaId } })).plano).toBe("GRATIS");
   });
 
-  it("anual depois de 30 dias: devolve o pago menos os meses iniciados a preço mensal (R$ 2.376)", async () => {
+  it("anual depois de 30 dias: devolve o pago menos os meses iniciados a preço mensal (R$ 3.976)", async () => {
     await assinarPago("ANUAL");
     const r = await cancelarRenovacao(contaId, em(45));
-    expect(r.devolucao).toMatchObject({ tipo: "PROPORCIONAL_ANUAL", valor: "2376.00", mesesUsados: 2 });
+    expect(r.devolucao).toMatchObject({ tipo: "PROPORCIONAL_ANUAL", valor: "3976.00", mesesUsados: 2 });
   });
 
   it("mensal depois de 30 dias: sem devolução, acesso até o fim do mês", async () => {
@@ -70,10 +70,10 @@ describe("cancelamento com devolução (B1)", () => {
   it("o estorno parcial feito pela equipe registra a devolução sem abrir outra revisão", async () => {
     const id = await assinarPago("ANUAL");
     await cancelarRenovacao(contaId, em(45));
-    await processarEventoPagamento({ faturaId: id, evento: "ESTORNO_PARCIAL", valorEstornado: "2376.00", eventoId: evt(), agora: em(47) });
+    await processarEventoPagamento({ faturaId: id, evento: "ESTORNO_PARCIAL", valorEstornado: "3976.00", eventoId: evt(), agora: em(47) });
     const f = await db.fatura.findUniqueOrThrow({ where: { id } });
     expect(f.revisao).toBe("REEMBOLSO_PROPORCIONAL");
-    expect(f.valorEstornado.toFixed(2)).toBe("2376.00");
+    expect(f.valorEstornado.toFixed(2)).toBe("3976.00");
   });
 });
 
@@ -85,7 +85,7 @@ describe("preço de fundador (B2 item 6)", () => {
     expect(c.fundadorPlano).toBe("CARTEIRA");
     expect(c.fundadorAte.toISOString()).toBe("2029-01-10T12:00:00.000Z");
     const f = await db.fatura.findUniqueOrThrow({ where: { id } });
-    expect(f.oferta).toMatchObject({ termosVersao: expect.any(String), mensalCheio: "297.00", garantiaDias: 30 });
+    expect(f.oferta).toMatchObject({ termosVersao: expect.any(String), mensalCheio: "497.00", garantiaDias: 30 });
   });
 
   it("a tabela congelada vale no mesmo plano; mudança voluntária de plano paga o preço do dia", async () => {

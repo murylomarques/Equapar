@@ -192,7 +192,8 @@ export function preverMudanca(conta: ContaRegra & { ciclo?: string }, destino: P
       possivel: true,
       titulo: "Contratar o Piloto",
       linhas: [
-        `${reaisInteiro(PRECOS.pilotoPorPedido)} pelo primeiro pedido de repactuação, de um contrato com até ${PRECOS.pilotoPostosIncluidos} postos.`,
+        `${reaisInteiro(PRECOS.pilotoPorPedido)} pelo primeiro pedido de repactuação, de um contrato com até ${PRECOS.pilotoPostosIncluidos} postos, montado com a nossa equipe.`,
+        `Piloto acompanhado: uma sessão de abertura e uma sessão de trabalho para montar o pedido com você, em até ${PRECOS.pilotoSessaoDiasUteis} dias úteis depois de recebermos a planilha de custos e a convenção. Entramos em contato depois do pagamento.`,
         `O acesso vale por ${PRECOS.pilotoAcessoDias} dias a partir da confirmação do pagamento. O pedido gerado continua acompanhado depois disso (protocolo, resposta e recebimento).`,
         `Se assinar a Carteira anual em até ${PRECOS.pilotoAbatimentoDias} dias do início do Piloto, o valor pago nele é abatido da primeira fatura anual.`,
       ],

@@ -13,9 +13,9 @@ const inteiroEntre = (v: string | undefined, min: number, max: number, padrao: n
 };
 
 export const PRECOS = {
-  /** Carteira: R$ 4 por posto por mês, mínimo de R$ 297. */
-  carteiraPorPosto: 4,
-  carteiraMinimo: 297,
+  /** Carteira: R$ 6 por posto por mês, mínimo de R$ 497 (revisão de preços do conselho, decisão do dono em 29/11/2026). */
+  carteiraPorPosto: 6,
+  carteiraMinimo: 497,
   /** Assessoria: R$ 1.497 por mês até 20 clientes e 1.500 postos somados; acima disso, R$ 1 por posto. */
   assessoria: 1497,
   assessoriaPostosIncluidos: 1500,
@@ -28,13 +28,15 @@ export const PRECOS = {
   pilotoAbatimentoDias: 60,
   /** Acesso do Piloto: dias a partir da confirmação do pagamento (decisão do dono, 29/11/2026). */
   pilotoAcessoDias: 60,
+  /** Piloto acompanhado (29/11/2026): sessão de trabalho em até N dias úteis depois de receber a planilha e a convenção. */
+  pilotoSessaoDiasUteis: 7,
   /**
    * Pacote "Jornada 40 horas" avulso, por contrato (as duas etapas, 42 e 40 horas), por faixa de postos do contrato.
    * Acima da última faixa, sob consulta. Incluído para quem assina o anual.
    */
   jornada40Faixas: [
-    { ate: 30, valor: 990 },
-    { ate: 100, valor: 1990 },
+    { ate: 30, valor: 1490 },
+    { ate: 100, valor: 2490 },
   ] as const,
   /** Quem tem o anual (Carteira ou Assessoria) tem a jornada incluída; os demais compram o pacote por contrato. */
   /** Anual: paga N meses e leva 12 (padrão 10). MESES_PAGOS_ANUAL entre 1 e 12; fora disso, vale 10. */

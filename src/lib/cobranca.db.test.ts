@@ -24,7 +24,7 @@ afterAll(async () => {
 describe("4.2: ciclo da cobrança (simulação)", () => {
   it("escolher o plano abre a cobrança; o plano só muda com o pagamento; evento repetido não conta duas vezes", async () => {
     const r = await abrirCobrancaDoPlano(contaId, "CARTEIRA", "MENSAL", "PIX", email);
-    expect(r).toMatchObject({ modo: "simulacao", valor: "297.00" });
+    expect(r).toMatchObject({ modo: "simulacao", valor: "497.00" });
     let conta = await db.conta.findUniqueOrThrow({ where: { id: contaId } });
     expect(conta).toMatchObject({ plano: "GRATIS", planoPendente: "CARTEIRA" });
     expect(await processarEventoPagamento({ faturaId: r.faturaId, evento: "PAGO", eventoId: `evt-${r.faturaId}` })).toBe("processado");

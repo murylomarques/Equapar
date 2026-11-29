@@ -7,9 +7,9 @@ import { reaisResumo } from "./format";
 // A4: o site não promete o que não existe e mostra os mesmos números da demonstração.
 describe("A4: textos e números do site", () => {
   afterEach(() => vi.unstubAllEnvs());
-  it("Carteira: 74 postos = R$ 297 (mínimo); 75 postos = R$ 300", () => {
-    expect(valorDoPlano("CARTEIRA", { postos: 74, ciclo: "MENSAL" }).toFixed(2)).toBe("297.00");
-    expect(valorDoPlano("CARTEIRA", { postos: 75, ciclo: "MENSAL" }).toFixed(2)).toBe("300.00");
+  it("Carteira: 82 postos = R$ 497 (mínimo); 83 postos = R$ 498", () => {
+    expect(valorDoPlano("CARTEIRA", { postos: 82, ciclo: "MENSAL" }).toFixed(2)).toBe("497.00");
+    expect(valorDoPlano("CARTEIRA", { postos: 83, ciclo: "MENSAL" }).toFixed(2)).toBe("498.00");
   });
   it("WhatsApp só aparece com WHATSAPP_TOKEN", () => {
     vi.stubEnv("WHATSAPP_TOKEN", "");
