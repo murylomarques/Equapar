@@ -12,6 +12,11 @@
  *   (fim em 55, 25 e 5 dias), um pedido deferido há 31 dias sem apostilamento e uma fatura inerte (cancelada) só para o
  *   aviso de revisão da equipe. Nada vai para o Asaas.
  * - apagar: apaga a conta de teste, o usuário e os contatos do Raio-X desse e-mail.
+ * - cobranca-teste: cria uma conta mínima "Teste Asaas (<email>)" com uma fatura avulsa de R$ 5 (sem plano: paga, só
+ *   registra) e gera a cobrança Pix no gateway configurado, pelo mesmo caminho do sistema. O pagador é o responsável
+ *   pela Equapar (SITE_CPF / SITE_RESPONSAVEL_NOME). Imprime o link de pagamento.
+ * - cobranca-status: mostra a fatura de teste e os eventos do webhook que chegaram para ela.
+ * - apagar-cobranca-teste: apaga a conta "Teste Asaas (<email>)" (a cobrança no Asaas fica no histórico de lá).
  *
  * Só aceita e-mail com "+" (apelido de teste): nunca mexe numa conta de cliente.
  */
@@ -21,6 +26,7 @@ import { appUrl } from "../src/lib/mensagens";
 import { rodarAvisos } from "../src/lib/avisos";
 import { avisarDonos, avisarEquipeRevisao, confirmarCancelamento } from "../src/lib/cobranca-servidor";
 import { calcularReembolso } from "../src/lib/reembolso";
+import { cobranca, vencimentoNoGateway } from "../src/lib/cobranca";
 
 const [acao, emailBruto] = process.argv.slice(2);
 const email = (emailBruto ?? "").trim().toLowerCase();
@@ -141,10 +147,56 @@ async function apagar() {
   console.log(`Apagado: ${contas} conta(s), ${u ? 1 : 0} usuário, ${leads.count} contato(s) do Raio-X.`);
 }
 
+const nomeContaAsaas = () => `Teste Asaas (${email})`;
+
+async function cobrancaTeste() {
+  const g = cobranca();
+  const cpf = (process.env.SITE_CPF ?? "").replace(/\D/g, "");
+  if (cpf.length !== 11) throw new Error("SITE_CPF não está configurado: o pagador do teste é o responsável pela Equapar");
+  const ja = await db.conta.findFirst({ where: { nome: nomeContaAsaas() }, include: { faturas: true } });
+  if (ja?.faturas.some((f) => f.status === "ABERTA")) throw new Error(`já existe uma cobrança de teste aberta (fatura ${ja.faturas[0].id}); use cobranca-status`);
+  const conta = ja ?? (await db.conta.create({ data: { nome: nomeContaAsaas() } }));
+  const hoje = new Date();
+  const f = await db.fatura.create({
+    data: { contaId: conta.id, referencia: hoje.toISOString().slice(0, 7), descricao: "Teste de cobrança Equapar (R$ 5,00)", valor: "5.00", status: "ABERTA", vencimento: hoje, metodo: "PIX" },
+  });
+  const clienteId = await g.garantirCliente({ contaId: conta.id, nome: process.env.SITE_RESPONSAVEL_NOME?.trim() || "Responsável Equapar", cpfCnpj: cpf, email, clienteIdAtual: conta.gatewayClienteId });
+  const c = await g.criarCobranca({ clienteId, valor: "5.00", vencimento: vencimentoNoGateway(hoje), descricao: f.descricao, referenciaExterna: f.id, metodo: "PIX" });
+  await db.conta.update({ where: { id: conta.id }, data: { gatewayClienteId: clienteId } });
+  await db.fatura.update({ where: { id: f.id }, data: { gatewayId: c.id, linkPagamento: c.link } });
+  console.log(`modo do gateway: ${g.modo}
+fatura: ${f.id}
+cobrança: ${c.id}
+link de pagamento: ${c.link}`);
+}
+
+async function cobrancaStatus() {
+  const conta = await db.conta.findFirst({ where: { nome: nomeContaAsaas() }, include: { faturas: { orderBy: { criadoEm: "desc" } } } });
+  if (!conta) throw new Error("não há conta de teste do Asaas para esse e-mail");
+  for (const f of conta.faturas) {
+    console.log(`fatura ${f.id}: ${f.status} · R$ ${f.valor} · cobrança ${f.gatewayId ?? "-"} · paga em ${f.pagaEm?.toISOString() ?? "-"}`);
+    const ev = await db.eventoCobranca.findMany({ where: { OR: [{ faturaId: f.id }, ...(f.gatewayId ? [{ gatewayId: f.gatewayId }] : [])] }, orderBy: { recebidoEm: "asc" } });
+    for (const e of ev) console.log(`  evento ${e.tipo} · ${e.resultado ?? ""} · ${e.recebidoEm.toISOString()}`);
+  }
+}
+
+async function apagarCobrancaTeste() {
+  const r = await db.conta.deleteMany({ where: { nome: nomeContaAsaas(), demo: false, membros: { none: {} } } });
+  console.log(`Apagada(s): ${r.count} conta(s) de teste do Asaas.`);
+}
+
 exigirApelido();
-const run = acao === "link-confirmacao" ? linkConfirmacao : acao === "vitrine" ? vitrine : acao === "apagar" ? apagar : null;
+const acoes: Record<string, () => Promise<void>> = {
+  "link-confirmacao": linkConfirmacao,
+  vitrine,
+  apagar,
+  "cobranca-teste": cobrancaTeste,
+  "cobranca-status": cobrancaStatus,
+  "apagar-cobranca-teste": apagarCobrancaTeste,
+};
+const run = acoes[acao] ?? null;
 if (!run) {
-  console.error("Ação: link-confirmacao | vitrine | apagar");
+  console.error(`Ação: ${Object.keys(acoes).join(" | ")}`);
   process.exit(2);
 }
 run()
