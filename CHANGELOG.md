@@ -2,6 +2,21 @@
 
 Registra principalmente mudanças de **regra de cálculo** (versão em `VERSAO_REGRA`, `src/lib/calculo/motor.ts`) e de comportamento que o cliente percebe.
 
+## Plano obrigatório (29/11/2026)
+
+### Regra de cálculo
+
+- Nenhuma mudança: a versão da regra continua a mesma.
+
+### Comportamento
+
+- **Não há plano grátis.** A conta sem plano vê a carteira e os prazos e acompanha pedidos já gerados; montar e gerar pedidos, avisos de prazo e IA exigem o Piloto ou a assinatura. Faixa no topo, "Novo pedido" e passo 5 mostram o caminho antes do clique.
+- **Piloto comprável** em Configurações › Cobrança: R$ 1.500 pelo primeiro pedido (contrato de até 50 postos), acesso de 60 dias, abatido no anual em até 60 dias. Do Piloto para a Carteira, na hora.
+- **Pacote Jornada 40 horas** por contrato no passo 5 (R$ 990 até 30 postos, R$ 1.990 até 100); incluído no anual.
+- **Comando da equipe** `scripts/cobranca-manual.ts` (Piloto e pacote, com valor combinado quando é sob consulta).
+- **Leitura de PDF com IA ligada** (planilha e convenção), com precisão medida em documentos fictícios e cotas por plano.
+- Textos: "conta grátis" sai do cadastro e dos planos; o Raio-X segue como consulta grátis, sem ser plano.
+
 ## Fase 2 (13/11/2026)
 
 ### Regra de cálculo

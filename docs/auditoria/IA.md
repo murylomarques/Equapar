@@ -90,3 +90,19 @@ Para ligar: (1) aprovar ou ajustar esta tabela; (2) rodar a avaliação com o ga
 9. burlar pelo backend: plano e custo vêm do servidor; o navegador não envia valores de consumo;
 10. **várias contas ao mesmo tempo**: soma ≤ teto global;
 e mais: erro 400 não repete, reserva esquecida expira, orçamento zero (padrão) não chama.
+
+## Ligada em 29/11/2026 (decisão do dono)
+
+Precisão medida antes de ligar, com documentos FICTÍCIOS (Opus 5.5):
+
+| Leitura | Script | Resultado | Custo |
+|---|---|---|---|
+| Convenção (`FIC000001/2026`, gabarito conferido) | `scripts/avaliar-ia-convencao.ts --pasta convencoes-ficticias --gabarito fixtures/convencao-ficticia/gabarito.json` | 8 acertos, 0 erros, 2 omissões (insalubridade e alimentação: a pessoa preenche) | centavos |
+| Planilha em PDF (gerada no próprio script, 18 linhas + 2 totais) | `scripts/avaliar-ia-planilha.ts` | 18 de 18 (módulo, tipo e valor), totais ignorados | US$ 0,04 |
+
+Cotas em produção (a tabela proposta acima, com o teto global menor para começar): `IA_ORCAMENTO_GLOBAL_USD_MES=50`,
+`IA_ORCAMENTO_PILOTO_USD_MES=5`, `IA_ORCAMENTO_CARTEIRA_USD_MES=5`, `IA_ORCAMENTO_ASSESSORIA_USD_MES=20`,
+`IA_LEITURA_PLANILHA=true`, `IA_LEITURA_CONVENCAO=true`. Sem plano: nunca. A política de privacidade passa a listar a Anthropic
+(transferência internacional) sempre que uma chamada for possível (`iaLigadaParaAlguem`, alinhada com `iaPara`). Depois de um
+mês, trocar as premissas pelo custo real do livro `UsoIa`. A precisão com documentos reais (convenções e planilhas dos pilotos)
+ainda precisa ser medida: o gabarito `fixtures/gabarito-convencoes.json` continua "a conferir".

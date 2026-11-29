@@ -3,6 +3,7 @@
  * privacidade. A Anthropic só entra quando uma chave de IA está ligada, com a menção à transferência
  * internacional (LGPD, art. 33).
  */
+import { configIa } from "./ia-orcamento";
 export interface Subprocessador {
   papel: string;
   quem: string;
@@ -17,8 +18,14 @@ const host = (url: string | undefined) => {
   }
 };
 
+/**
+ * A Anthropic entra na lista sempre que alguma chamada for possível: chave da API, IA não desligada, orçamento global
+ * e de algum plano. Inclui o teste da equipe (PAINEL_EMAILS), que manda PDFs mesmo com o recurso desligado para todos.
+ */
 export function iaLigadaParaAlguem() {
-  return !!process.env.ANTHROPIC_API_KEY && (process.env.IA_LEITURA_PLANILHA === "true" || process.env.IA_LEITURA_CONVENCAO === "true");
+  if (!process.env.ANTHROPIC_API_KEY) return false;
+  const cfg = configIa();
+  return !cfg.desligada && cfg.globalUsdMes > 0 && Object.values(cfg.planoUsdMes).some((v) => v > 0);
 }
 
 export function subprocessadores(): Subprocessador[] {

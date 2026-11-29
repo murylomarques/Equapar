@@ -2,6 +2,7 @@ import Link from "next/link";
 import { FormCnpjServidor } from "@/components/form-cnpj-servidor";
 import { TabelaPlanos } from "@/components/planos";
 import { revisaoEspecialistaAtiva } from "@/lib/revisao";
+import { modoPiloto } from "@/lib/chaves";
 import { COMPARACAO, etapas } from "@/lib/site-conteudo";
 import { jsonLdEquapar, jsonLdPerguntas, metaPagina } from "../seo";
 
@@ -104,7 +105,8 @@ export default function SoftwareDeRepactuacao() {
             Para quem é
           </h2>
           <ul className="leitura">
-            {PARA_QUEM.map((p) => (
+            {/* o plano Assessoria só é oferecido fora do modo piloto */}
+            {PARA_QUEM.filter((p) => !modoPiloto() || !p.startsWith("Assessorias")).map((p) => (
               <li key={p}>{p}</li>
             ))}
           </ul>

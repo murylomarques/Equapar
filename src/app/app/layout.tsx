@@ -18,10 +18,12 @@ import "./app.css";
 import "./pedidos/pedidos.css";
 import { Provedores } from "@/components/ui/provedores";
 import { modoPiloto } from "@/lib/chaves";
+import { exigirPlanoLigado, PRECOS } from "@/lib/planos";
+import { podeVerPainel } from "@/lib/metricas";
 
 export const dynamic = "force-dynamic";
 
-const NOME_PLANO = { GRATIS: "grátis", PILOTO: "piloto", CARTEIRA: "carteira", ASSESSORIA: "assessoria" } as const;
+const NOME_PLANO = { GRATIS: "nenhum (só consulta)", PILOTO: "piloto", CARTEIRA: "carteira", ASSESSORIA: "assessoria" } as const;
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const ctx = await contexto();
@@ -157,6 +159,19 @@ export default async function AppLayout({ children }: { children: React.ReactNod
               </span>
               <Link href="/app/configuracoes?aba=cobranca" className="btn btn-pequeno">
                 Ver a cobrança
+              </Link>
+            </div>
+          )}
+          {/* plano obrigatório (29/11/2026): sem plano, a conta só consulta; a faixa mostra o caminho para contratar */}
+          {!demo && !contaSoConsulta(ctx.conta) && ctx.conta.plano === "GRATIS" && exigirPlanoLigado() && !podeVerPainel(ctx.usuario.email) && (
+            <div className="faixa-confirmar" role="status">
+              <span>
+                <strong>Sua conta está sem plano.</strong> Você vê a carteira e os prazos. Para montar pedidos e receber os avisos, escolha o Piloto (
+                {`R$ ${PRECOS.pilotoPorPedido.toLocaleString("pt-BR")}`} pelo primeiro pedido) ou a Carteira.
+                {pode(ctx.papel, "gerenciar_conta") ? "" : " Peça a um Dono da conta para contratar."}
+              </span>
+              <Link href="/app/configuracoes?aba=cobranca" className="btn btn-pequeno">
+                Ver os planos
               </Link>
             </div>
           )}

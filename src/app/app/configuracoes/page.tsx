@@ -54,11 +54,11 @@ const ABAS = [
 /** Planos da tela de cobrança, com os preços de lib/precos.ts. No modo piloto, o Assessoria só aparece para quem já o tem. */
 const brl0 = (v: number) => `R$ ${v.toLocaleString("pt-BR")}`;
 const PLANOS = [
-  { valor: "GRATIS", titulo: "Raio-X (grátis)", descricao: "Carteira e prazos. Montar pedidos faz parte do Piloto ou da assinatura." },
+  { valor: "GRATIS", titulo: "Sem plano (só consulta)", descricao: "Carteira e prazos para consulta. Montar pedidos, gerar documentos e receber avisos de prazo exigem o Piloto ou a assinatura." },
   {
     valor: "PILOTO",
     titulo: "Piloto",
-    descricao: `${brl0(PRECOS.pilotoPorPedido)} pelo 1º pedido, até ${PRECOS.pilotoPostosIncluidos} postos. Abatido se assinar o anual em até ${PRECOS.pilotoAbatimentoDias} dias.`,
+    descricao: `${brl0(PRECOS.pilotoPorPedido)} pelo 1º pedido, de um contrato com até ${PRECOS.pilotoPostosIncluidos} postos, com acesso por ${PRECOS.pilotoAcessoDias} dias. Abatido se assinar o anual em até ${PRECOS.pilotoAbatimentoDias} dias.`,
   },
   {
     valor: "CARTEIRA",
@@ -342,7 +342,7 @@ const REVISAO: Record<string, string> = {
   REEMBOLSO_GARANTIA: "Cancelada na garantia de 30 dias: o valor pago será devolvido.",
   REEMBOLSO_PROPORCIONAL: "Anual cancelado: a parte proporcional será devolvida.",
 };
-const NOME_PLANO_CURTO: Record<string, string> = { GRATIS: "Grátis", PILOTO: "Piloto", CARTEIRA: "Carteira", ASSESSORIA: "Assessoria" };
+const NOME_PLANO_CURTO: Record<string, string> = { GRATIS: "Sem plano", PILOTO: "Piloto", CARTEIRA: "Carteira", ASSESSORIA: "Assessoria" };
 
 async function Cobranca({ dono, planoPrevisto, cicloPrevisto }: { dono: boolean; planoPrevisto?: string; cicloPrevisto?: string }) {
   const ctx = await contexto();
@@ -360,7 +360,12 @@ async function Cobranca({ dono, planoPrevisto, cicloPrevisto }: { dono: boolean;
   const devolucao = destino === "GRATIS" && previsao?.possivel ? await previaCancelamento(ctx.conta.id, agora) : null;
   // a mesma compra já aberta: o servidor devolve a mesma cobrança (não cria outra)
   const mesmaPendente = !!a.pendenteCompra && a.pendenteCompra.plano === destino && a.pendenteCompra.ciclo === cicloNovo;
-  const valorPrevisto = destino && (destino === "CARTEIRA" || destino === "ASSESSORIA") ? valorDoPlano(destino, { postos, ciclo: cicloNovo, tabela: tabelaDoFundador(conta, destino, agora) }).toFixed(2) : null;
+  const valorPrevisto =
+    destino === "PILOTO"
+      ? PRECOS.pilotoPorPedido.toFixed(2)
+      : destino && (destino === "CARTEIRA" || destino === "ASSESSORIA")
+        ? valorDoPlano(destino, { postos, ciclo: cicloNovo, tabela: tabelaDoFundador(conta, destino, agora) }).toFixed(2)
+        : null;
   const base = (plano: string) =>
     plano === "CARTEIRA"
       ? `${plural(postos, "posto", "postos")} × R$ ${PRECOS.carteiraPorPosto} por mês, mínimo de ${reais(PRECOS.carteiraMinimo.toFixed(2))}`
@@ -428,7 +433,7 @@ async function Cobranca({ dono, planoPrevisto, cicloPrevisto }: { dono: boolean;
             <>
               <dt>Mudança programada</dt>
               <dd>
-                {conta.mudancaAgendada === "GRATIS" ? "Renovação cancelada: passa para o Grátis" : `Passa para o plano ${NOME_PLANO_CURTO[conta.mudancaAgendada]}`} em {data(conta.mudancaAgendadaEm)}.
+                {conta.mudancaAgendada === "GRATIS" ? "Renovação cancelada: a conta fica sem plano (só consulta)" : `Passa para o plano ${NOME_PLANO_CURTO[conta.mudancaAgendada]}`} em {data(conta.mudancaAgendadaEm)}.
               </dd>
             </>
           )}
@@ -448,7 +453,7 @@ async function Cobranca({ dono, planoPrevisto, cicloPrevisto }: { dono: boolean;
             </>
           )}
         </dl>
-        {dono && ativo && (
+        {dono && ativo && conta.plano !== "PILOTO" && (
           <div className="fileira mt-16">
             {conta.renovacaoCancelada ? (
               <Link className="btn" href={`/app/configuracoes?aba=cobranca&plano=${conta.plano}#previsao`} scroll={false}>
@@ -510,7 +515,7 @@ async function Cobranca({ dono, planoPrevisto, cicloPrevisto }: { dono: boolean;
               <Alerta tipo={previsao.possivel ? "info" : "atencao"} titulo={previsao.titulo}>
                 {valorPrevisto && previsao.efeito !== "REATIVAR" && previsao.efeito !== "ANALISE_MANUAL" && (
                   <p className="tnum mb-8">
-                    <strong>{reais(valorPrevisto)}</strong> por {cicloNovo === "ANUAL" ? "ano" : "mês"} · {base(destino)}
+                    <strong>{reais(valorPrevisto)}</strong> {destino === "PILOTO" ? "· valor único, pelo primeiro pedido" : <>por {cicloNovo === "ANUAL" ? "ano" : "mês"} · {base(destino)}</>}
                   </p>
                 )}
                 {devolucao?.encerraAgora ? (

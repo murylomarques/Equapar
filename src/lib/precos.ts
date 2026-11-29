@@ -26,6 +26,8 @@ export const PRECOS = {
   pilotoPorPedido: 1500,
   pilotoPostosIncluidos: 50,
   pilotoAbatimentoDias: 60,
+  /** Acesso do Piloto: dias a partir da confirmação do pagamento (decisão do dono, 29/11/2026). */
+  pilotoAcessoDias: 60,
   /**
    * Pacote "Jornada 40 horas" avulso, por contrato (as duas etapas, 42 e 40 horas), por faixa de postos do contrato.
    * Acima da última faixa, sob consulta. Incluído para quem assina o anual.
@@ -34,6 +36,7 @@ export const PRECOS = {
     { ate: 30, valor: 990 },
     { ate: 100, valor: 1990 },
   ] as const,
+  /** Quem tem o anual (Carteira ou Assessoria) tem a jornada incluída; os demais compram o pacote por contrato. */
   /** Anual: paga N meses e leva 12 (padrão 10). MESES_PAGOS_ANUAL entre 1 e 12; fora disso, vale 10. */
   mesesPagosNoAnual: () => inteiroEntre(process.env.MESES_PAGOS_ANUAL, 1, 12, 10),
   /** Preço de fundador: os primeiros N clientes mantêm o preço por M meses. */

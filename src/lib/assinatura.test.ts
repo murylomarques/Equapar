@@ -110,7 +110,7 @@ describe("P0: previsão mostrada antes de confirmar", () => {
   it("Grátis com período pago: agendado para o fim do período, dados preservados", () => {
     const p = preverMudanca(conta(), "GRATIS", agora);
     expect(p).toMatchObject({ possivel: true, efeito: "AGENDADO", quando: d("2026-12-10") });
-    expect(p.linhas.join(" ")).toMatch(/10\/12\/2026.*exportad/);
+    expect(p.linhas.join(" ")).toMatch(/10\/12\/2026.*exporta/);
   });
   it("Grátis sem período pago: imediato", () => {
     expect(preverMudanca(conta({ planoVigenteAte: null }), "GRATIS", agora).efeito).toBe("IMEDIATO");

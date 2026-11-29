@@ -8,10 +8,10 @@ describe("4.2: preços", () => {
     expect(valorDoPlano("CARTEIRA", { postos: 10, ciclo: "MENSAL" }).toFixed(2)).toBe("297.00");
     expect(valorDoPlano("CARTEIRA", { postos: 375, ciclo: "MENSAL" }).toFixed(2)).toBe("1500.00");
   });
-  it("Assessoria R$ 1.497; Grátis e Piloto (por pedido) não têm mensalidade", () => {
+  it("Assessoria R$ 1.497; sem plano: zero; Piloto: R$ 1.500 (valor único)", () => {
     expect(valorDoPlano("ASSESSORIA", { postos: 0, ciclo: "MENSAL" }).toFixed(2)).toBe("1497.00");
     expect(valorDoPlano("GRATIS", { postos: 50, ciclo: "MENSAL" }).toFixed(2)).toBe("0.00");
-    expect(valorDoPlano("PILOTO", { postos: 50, ciclo: "MENSAL" }).toFixed(2)).toBe("0.00");
+    expect(valorDoPlano("PILOTO", { postos: 50, ciclo: "MENSAL" }).toFixed(2)).toBe("1500.00");
   });
   it("anual = 12 meses pelo preço de 10 (configurável de 1 a 12; fora disso, 10)", () => {
     expect(valorDoPlano("CARTEIRA", { postos: 60, ciclo: "ANUAL" }).toFixed(2)).toBe("2970.00");
@@ -69,7 +69,7 @@ describe("4.2: limites por plano (só com COBRANCA_EXIGIR_PLANO=true)", () => {
   it("ligado: Grátis não gera pedido; Assessoria até o limite de clientes", () => {
     vi.stubEnv("COBRANCA_EXIGIR_PLANO", "true");
     vi.stubEnv("ASSESSORIA_MAX_CLIENTES", "2");
-    expect(limiteDoPlano("GRATIS", { tipo: "gerar_pedido" })).toMatch(/Piloto ou da assinatura/);
+    expect(limiteDoPlano("GRATIS", { tipo: "gerar_pedido" })).toMatch(/Piloto .*ou a Carteira/);
     expect(limiteDoPlano("CARTEIRA", { tipo: "gerar_pedido" })).toBeNull();
     expect(limiteDoPlano("ASSESSORIA", { tipo: "adicionar_cliente", clientesAtuais: 1 })).toBeNull();
     expect(limiteDoPlano("ASSESSORIA", { tipo: "adicionar_cliente", clientesAtuais: 2 })).toMatch(/até 2 clientes/);

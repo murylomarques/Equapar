@@ -8,7 +8,7 @@ import { normalizarCnpj } from "@/lib/mascaras";
 import { metaPagina } from "@/app/(site)/seo";
 import { googleAtivo, modoPiloto } from "@/lib/chaves";
 
-export const metadata = metaPagina({ titulo: "Criar conta | Equapar", descricao: "Crie a conta grátis da sua empresa: a Equapar busca os contratos no PNCP e mostra os prazos de repactuação de cada um.", caminho: "/criar-conta" });
+export const metadata = metaPagina({ titulo: "Criar conta | Equapar", descricao: "Crie a conta da sua empresa: a Equapar busca os contratos no PNCP e mostra os prazos de repactuação de cada um.", caminho: "/criar-conta" });
 
 /** Rótulos curtos do passo a passo: cabem numa linha só, e os círculos ficam alinhados. */
 const ROTULOS_CURTOS = ["Criar conta", "Contratos", "Convenções", "Carteira"] as const;

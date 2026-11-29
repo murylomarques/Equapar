@@ -38,7 +38,10 @@ import { aprovacaoValida } from "@/lib/pedido-regras";
 import { NOME_CONTAR_ATE, NOME_MES_INCOMPLETO } from "@/lib/pedido";
 import { CabecalhoPedido } from "../../cabecalho";
 import { EditorPlanilha } from "../../../editor-planilha";
-import { anexarDocumentoPedido, concluirPasso2, concluirPasso3, concluirPasso4, enviarPlanilha, gerarPedido, marcarItem, resolverPendenciaPlanilha, salvarPasso1, usarModelo } from "../../../acoes";
+import { anexarDocumentoPedido, comprarPacoteJornada, concluirPasso2, concluirPasso3, concluirPasso4, enviarPlanilha, gerarPedido, marcarItem, resolverPendenciaPlanilha, salvarPasso1, usarModelo } from "../../../acoes";
+import { bloqueioGerar, type Bloqueio } from "@/lib/acesso-plano";
+import { pacoteJornadaPendente } from "@/lib/cobranca-servidor";
+import { Contato } from "@/components/contato";
 import type { LinhaNaoLida } from "@/lib/planilha-import";
 import { revisaoEspecialistaAtiva } from "@/lib/revisao";
 import { DICAS_PASSO, mostrarDica } from "@/lib/dicas";
@@ -62,6 +65,9 @@ export default async function Passo({ params }: { params: Promise<{ id: string; 
   if (!["EM_ANALISE", "CALCULO_VALIDADO"].includes(p.estado)) redirect(`/app/pedidos/${p.id}/pronto`);
   if (n > p.passoAtual) redirect(`/app/pedidos/${p.id}/passo/${p.passoAtual}`);
   const leitura = !podeNaConta(ctx, "editar_pedidos");
+  // plano obrigatório (29/11/2026): o passo 5 mostra antes do clique o que falta para gerar (plano, Piloto, pacote da jornada)
+  const bloqueio = n === 5 ? await bloqueioGerar(ctx, { id: p.id, gatilho: p.gatilho, contrato: { id: p.contratoId, postos: p.contrato.postos } }) : null;
+  const pacotePendente = bloqueio?.motivo === "PACOTE_JORNADA" ? await pacoteJornadaPendente(ctx.conta.id, p.contratoId) : null;
 
   return (
     <>
@@ -79,7 +85,16 @@ export default async function Passo({ params }: { params: Promise<{ id: string; 
         {n === 2 && <Passo2 p={p} leitura={leitura} iaPlanilha={iaPara("PLANILHA", ctx.usuario.email, ctx.conta.plano)} />}
         {n === 3 && <Passo3 p={p} leitura={leitura} iaConvencao={iaPara("CONVENCAO", ctx.usuario.email, ctx.conta.plano)} />}
         {n === 4 && <Passo4 p={p} leitura={leitura} />}
-        {n === 5 && <Passo5 p={p} leitura={leitura} podeAprovar={podeNaConta(ctx, "aprovar_memoria")} />}
+        {n === 5 && (
+          <Passo5
+            p={p}
+            leitura={leitura}
+            podeAprovar={podeNaConta(ctx, "aprovar_memoria")}
+            bloqueio={bloqueio}
+            pacoteLink={pacotePendente?.linkPagamento ?? null}
+            dono={podeNaConta(ctx, "gerenciar_conta")}
+          />
+        )}
       </div>
     </>
   );
@@ -759,7 +774,21 @@ async function Passo4({ p, leitura }: { p: P; leitura: boolean }) {
   );
 }
 
-function Passo5({ p, leitura, podeAprovar }: { p: P; leitura: boolean; podeAprovar: boolean }) {
+function Passo5({
+  p,
+  leitura,
+  podeAprovar,
+  bloqueio,
+  pacoteLink,
+  dono,
+}: {
+  p: P;
+  leitura: boolean;
+  podeAprovar: boolean;
+  bloqueio: Bloqueio | null;
+  pacoteLink: string | null;
+  dono: boolean;
+}) {
   const calc = calcularPedido(p);
   const aprovada = aprovacaoValida(p);
   const c = calc.comparacao;
@@ -832,6 +861,7 @@ function Passo5({ p, leitura, podeAprovar }: { p: P; leitura: boolean; podeAprov
           <h2>Gerar o pedido</h2>
           <p className="secundario">A Equapar monta o ofício (Word e PDF), a planilha (Excel), a memória de cálculo (PDF) e um ZIP com os anexos, prontos para protocolar.</p>
           {!aprovada && <Alerta tipo="atencao">A memória precisa ser aprovada por Contador ou Dono antes de gerar.</Alerta>}
+          {bloqueio && <BloqueioPlano bloqueio={bloqueio} pedidoId={p.id} pacoteLink={pacoteLink} dono={dono} />}
           <FormAcao action={gerarPedido} semToast>
             <input type="hidden" name="pedidoId" value={p.id} />
             {revisaoEspecialistaAtiva() && (
@@ -852,7 +882,8 @@ function Passo5({ p, leitura, podeAprovar }: { p: P; leitura: boolean; podeAprov
               {!leitura && (
                 <div className="gerar-acao">
                   {!aprovada && <span className="legenda gerar-motivo">Bloqueado: falta aprovar a memória.</span>}
-                  <BotaoEnvio className={aprovada ? undefined : "btn btn-bloqueado"} pendente="Gerando o ofício, a planilha e a memória…">
+                  {aprovada && bloqueio && <span className="legenda gerar-motivo">Bloqueado: veja acima o que falta.</span>}
+                  <BotaoEnvio className={aprovada && !bloqueio ? undefined : "btn btn-bloqueado"} pendente="Gerando o ofício, a planilha e a memória…">
                     <FileText size={16} strokeWidth={1.5} aria-hidden /> Gerar pedido
                   </BotaoEnvio>
                 </div>
@@ -862,5 +893,52 @@ function Passo5({ p, leitura, podeAprovar }: { p: P; leitura: boolean; podeAprov
         </div>
       </div>
     </div>
+  );
+}
+
+/** O que falta, no plano, para gerar este pedido (com o caminho para resolver). */
+function BloqueioPlano({ bloqueio, pedidoId, pacoteLink, dono }: { bloqueio: Bloqueio; pedidoId: string; pacoteLink: string | null; dono: boolean }) {
+  if (bloqueio.motivo === "PACOTE_JORNADA")
+    return (
+      <Alerta tipo="info" titulo="Pacote Jornada 40 horas" className="mt-16">
+        <p className="mb-8">{bloqueio.mensagem}</p>
+        {pacoteLink && !pacoteLink.startsWith("/") ? (
+          <p className="mb-0">
+            <a href={pacoteLink} target="_blank" rel="noopener noreferrer">
+              Pagar o pacote
+            </a>
+            . Assim que o pagamento for confirmado, o botão Gerar libera.
+          </p>
+        ) : pacoteLink ? (
+          <p className="mb-0">
+            Cobrança aberta. <Link href="/app/configuracoes?aba=cobranca#faturas">Ver a fatura</Link>.
+          </p>
+        ) : dono ? (
+          <FormAcao action={comprarPacoteJornada}>
+            <input type="hidden" name="pedidoId" value={pedidoId} />
+            <BotaoEnvio className="btn btn-primario" pendente="Abrindo a cobrança…">
+              Comprar o pacote (R$ {bloqueio.valor?.toLocaleString("pt-BR")})
+            </BotaoEnvio>
+            <p className="legenda mt-8 mb-0">Ou assine a Carteira anual, que já inclui a jornada, em Configurações › Cobrança.</p>
+          </FormAcao>
+        ) : (
+          <p className="mb-0">Peça ao Dono da conta para comprar o pacote (Configurações › Cobrança ou este passo).</p>
+        )}
+      </Alerta>
+    );
+  if (bloqueio.motivo === "JORNADA_CONSULTA" || bloqueio.motivo === "PILOTO_POSTOS")
+    return (
+      <Alerta tipo="atencao" className="mt-16">
+        <p>{bloqueio.mensagem}</p>
+        <Contato agenda={false} />
+      </Alerta>
+    );
+  return (
+    <Alerta tipo="atencao" className="mt-16">
+      <p className="mb-8">{bloqueio.mensagem}</p>
+      <Link href="/app/configuracoes?aba=cobranca" className="btn btn-primario">
+        Ver os planos
+      </Link>
+    </Alerta>
   );
 }

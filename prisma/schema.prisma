@@ -520,8 +520,12 @@ model Fatura {
   valorReembolsar     Decimal?  @db.Decimal(12, 2)
   // D: oferta aceita na compra (versão dos termos, preço e condições mostrados)
   oferta              Json?
+  // Pacote avulso que não é plano (ex.: "JORNADA40", por contrato). Fatura de plano: null.
+  produto             String?
+  contratoId          String?
 
   @@index([contaId, status])
+  @@index([contaId, produto, contratoId])
 }
 
 // Raio-X: contato deixado para receber o relatório (só com consentimento)

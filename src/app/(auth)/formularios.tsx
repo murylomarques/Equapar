@@ -106,7 +106,7 @@ export function FormCriarConta({
       <Consentimento nome="termos">
         Li e aceito os <Link href="/termos">termos de uso</Link> e a <Link href="/privacidade">política de privacidade</Link>.
       </Consentimento>
-      <p className="ajuda-texto">A conta grátis mostra sua carteira e os prazos. Montar pedidos faz parte do piloto ou da assinatura.</p>
+      <p className="ajuda-texto">Criar a conta não tem custo: ela mostra sua carteira e os prazos. Para montar pedidos e receber avisos, escolha o Piloto ou a Carteira.</p>
       <Captcha />
       <BotaoEnvio className={google ? "btn" : "btn btn-primario"} style={{ width: "100%" }}>
         Criar conta

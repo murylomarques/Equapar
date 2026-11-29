@@ -3,13 +3,13 @@ import { Prisma, type Plano } from "@prisma/client";
 import Decimal from "decimal.js";
 import { db } from "./db";
 import { aplicarEvento, type Ciclo, type SituacaoCobranca, valorDoPlano } from "./planos";
-import { PRECOS, tabelaAtual, tabelaGuardada, type TabelaPrecos } from "./precos";
+import { PRECOS, precoJornada40, tabelaAtual, tabelaGuardada, type TabelaPrecos } from "./precos";
 import { calcularReembolso, reaisBr, type Reembolso } from "./reembolso";
 import { TERMOS_VERSAO } from "./termos";
 import { cobranca, vencimentoNoGateway, type Metodo } from "./cobranca";
 import { appUrl, enviar } from "./mensagens";
 import { reais } from "./format";
-import { faturaCancelavel, faturaDevida, fimDoPeriodo, planoEfetivo, situacaoPorAtraso, transicao, type EventoGateway, type FaturaRegra } from "./assinatura";
+import { CICLO_PILOTO, faturaCancelavel, faturaDevida, fimDoPeriodo, planoEfetivo, situacaoPorAtraso, transicao, type EventoGateway, type FaturaRegra } from "./assinatura";
 import { registrar } from "./registro";
 import { registrarEvento } from "./eventos";
 import { ErroUsuario } from "./acao";
@@ -72,7 +72,7 @@ export async function sincronizarPlano(tx: Tx, contaId: string, agora = new Date
     plano: r.plano,
     planoVigenteAte: r.planoVigenteAte,
     // o ciclo da renovação acompanha o período pago em vigor (salvo troca de ciclo já agendada e ainda futura)
-    ...(r.ciclo && (!conta.mudancaAgendada || r.limparAgendamento) ? { ciclo: r.ciclo } : {}),
+    ...(r.ciclo && r.ciclo !== CICLO_PILOTO && (!conta.mudancaAgendada || r.limparAgendamento) ? { ciclo: r.ciclo } : {}),
     ...(r.limparAgendamento ? { mudancaAgendada: null, mudancaAgendadaEm: null } : {}),
     ...situacao,
   };
@@ -183,8 +183,10 @@ export async function abrirCobrancaDoPlano(
   metodo: Metodo | "ESCOLHER",
   email: string,
   agora = new Date(),
-  opcoes: { analiseManual?: boolean } = {},
+  opcoes: { analiseManual?: boolean; valor?: Decimal.Value; pilotoPostos?: number } = {},
 ) {
+  // o Piloto é um período único (60 dias), gravado com o ciclo próprio
+  const cicloFatura = plano === "PILOTO" ? CICLO_PILOTO : ciclo;
   const r = await db.$transaction(async (tx) => {
     await travarConta(tx, contaId);
     const abertas = await tx.fatura.findMany({ where: { contaId, status: { in: ["ABERTA", "FALHOU"] } } });
@@ -195,34 +197,50 @@ export async function abrirCobrancaDoPlano(
     // compra com período pago em andamento é combinada à mão (sem crédito aprovado, a cobrança seria ambígua)
     if (!opcoes.analiseManual) {
       const conta = await tx.conta.findUniqueOrThrow({ where: { id: contaId } });
-      if (conta.plano !== "GRATIS" && conta.planoVigenteAte && conta.planoVigenteAte > agora)
+      const emAndamento = conta.plano !== "GRATIS" && !!conta.planoVigenteAte && conta.planoVigenteAte > agora;
+      // do Piloto em andamento para a assinatura: pode na hora (o Piloto não renova)
+      const doPilotoParaAssinatura = conta.plano === "PILOTO" && (plano === "CARTEIRA" || plano === "ASSESSORIA");
+      if (emAndamento && !doPilotoParaAssinatura)
         throw new ErroUsuario("Seu plano atual tem período pago em andamento. Fale com a gente para combinar a mudança antes de qualquer cobrança.");
     }
+    if (plano === "PILOTO") {
+      const conta = await tx.conta.findUniqueOrThrow({ where: { id: contaId }, select: { pilotoInicio: true } });
+      if (conta.pilotoInicio) throw new ErroUsuario("O Piloto já foi usado nesta conta. Para continuar, assine a Carteira.");
+    }
     // a mesma compra ainda pagável: devolve a mesma cobrança (idempotente)
-    const igual = abertas.find((f) => !f.renovacao && f.status === "ABERTA" && f.plano === plano && f.ciclo === ciclo && faturaCancelavel(regra(f), agora) && (!f.vencimento || f.vencimento >= agora));
+    const igual = abertas.find((f) => !f.produto && !f.renovacao && f.status === "ABERTA" && f.plano === plano && f.ciclo === cicloFatura && opcoes.valor == null && faturaCancelavel(regra(f), agora) && (!f.vencimento || f.vencimento >= agora));
     if (igual) return { fatura: await garantirCobrancaNoGateway(tx, igual.id, metodo, email), cancelar: [] as { id: string; gatewayId: string | null }[], revisar: [] as string[] };
     // tudo que ainda não começou (compra anterior ou renovação futura) é substituído pela compra nova
-    const cancelar = await cancelarNaoIniciadas(tx, contaId, "Substituída por outra escolha de plano", agora);
+    const cancelar = await cancelarNaoIniciadas(tx, contaId, "Substituída por outra escolha de plano", agora, (f) => !f.produto);
     // renovação já PAGA para um período futuro: com o upgrade, os períodos se sobrepõem; fica marcada para devolução
     const sobrepostas = await tx.fatura.findMany({ where: { contaId, status: "PAGA", renovacao: true, periodoInicio: { gt: agora }, revisao: null }, select: { id: true } });
     if (sobrepostas.length) await tx.fatura.updateMany({ where: { id: { in: sobrepostas.map((f) => f.id) } }, data: { revisao: "RENOVACAO_PAGA_SOBREPOSTA" } });
     const postos = await postosCobrados(tx, contaId);
     const tabela = tabelaDoFundador(await tx.conta.findUniqueOrThrow({ where: { id: contaId } }), plano, agora);
-    const cheio = valorDoPlano(plano, { postos, ciclo, tabela });
-    const abatimento = await abatimentoDoPiloto(tx, contaId, plano, ciclo, cheio, agora);
+    // valor combinado pela equipe (comando interno), ex.: Piloto acima de 50 postos "sob consulta"
+    const cheio = opcoes.valor != null ? new Decimal(opcoes.valor) : valorDoPlano(plano, { postos, ciclo, tabela });
+    const abatimento = plano === "PILOTO" ? new Decimal(0) : await abatimentoDoPiloto(tx, contaId, plano, ciclo, cheio, agora);
     const valor = cheio.minus(abatimento);
+    const pilotoPostos = opcoes.pilotoPostos ?? PRECOS.pilotoPostosIncluidos;
     const nova = await tx.fatura.create({
       data: {
         contaId,
         referencia: agora.toISOString().slice(0, 7),
-        descricao: `Plano ${plano.toLowerCase()} (${ciclo === "ANUAL" ? "anual" : "mensal"})${abatimento.gt(0) ? `, ${MARCA_ABATIMENTO_PILOTO} de ${reais(abatimento.toFixed(2))}` : ""}`,
+        descricao:
+          plano === "PILOTO"
+            ? `Piloto: primeiro pedido de repactuação (contrato de até ${pilotoPostos} postos), acesso por ${PRECOS.pilotoAcessoDias} dias`
+            : `Plano ${plano.toLowerCase()} (${ciclo === "ANUAL" ? "anual" : "mensal"})${abatimento.gt(0) ? `, ${MARCA_ABATIMENTO_PILOTO} de ${reais(abatimento.toFixed(2))}` : ""}`,
         valor: valor.toFixed(2),
         postos,
         vencimento: new Date(agora.getTime() + 3 * 86_400_000),
         metodo: metodo === "ESCOLHER" ? null : metodo,
         plano,
-        ciclo,
-        oferta: ofertaDaCompra(plano, postos, tabela),
+        ciclo: cicloFatura,
+        oferta: {
+          ...ofertaDaCompra(plano, postos, tabela),
+          ...(plano === "PILOTO" ? { pilotoPostos, pilotoAcessoDias: PRECOS.pilotoAcessoDias, pilotoAbatimentoDias: PRECOS.pilotoAbatimentoDias } : {}),
+          ...(opcoes.valor != null ? { valorCombinado: valor.toFixed(2) } : {}),
+        },
       },
     });
     // planoPendente fica só para leitura das telas antigas; cancelamento/agendamento só caem quando a compra for paga
@@ -423,7 +441,7 @@ export async function processarEventoPagamento(opts: {
               ...(f.conta.planoPendente === f.plano ? { planoPendente: null } : {}),
               ...(f.plano === "PILOTO" ? { pilotoInicio: agora } : {}),
               // compra paga: agora sim substitui cancelamento ou mudança agendados e o ciclo passa a ser o dela
-              ...(!f.renovacao ? { renovacaoCancelada: false, mudancaAgendada: null, mudancaAgendadaEm: null, ciclo: f.ciclo ?? undefined } : {}),
+              ...(!f.renovacao ? { renovacaoCancelada: false, mudancaAgendada: null, mudancaAgendadaEm: null, ...(f.ciclo && f.ciclo !== CICLO_PILOTO ? { ciclo: f.ciclo } : {}) } : {}),
             },
           });
           if (f.plano && !f.renovacao) await marcarFundador(tx, f.contaId, f.plano, f.oferta, agora);
@@ -476,7 +494,7 @@ export async function renovarAssinaturas(agora = new Date()) {
         const inicio = atual.planoVigenteAte!;
         const existe = await tx.fatura.findFirst({ where: { contaId, renovacao: true, periodoInicio: inicio, status: { not: "CANCELADA" } } });
         // compra (upgrade) aguardando pagamento: ela define o próximo período; renovar junto cobraria duas vezes
-        const compra = await tx.fatura.findFirst({ where: { contaId, renovacao: false, status: "ABERTA", vencimento: { gte: agora } } });
+        const compra = await tx.fatura.findFirst({ where: { contaId, renovacao: false, produto: null, status: "ABERTA", vencimento: { gte: agora } } });
         if (existe && !existe.gatewayId) fatura = await garantirCobrancaNoGateway(tx, existe.id, "ESCOLHER", atual.membros[0]?.usuario.email ?? ""); // cobrança que falhou antes
         else if (!existe && !compra) {
           const plano = atual.mudancaAgendada && atual.mudancaAgendada !== "GRATIS" ? atual.mudancaAgendada : atual.plano;
@@ -523,7 +541,7 @@ export async function resumoAssinatura(contaId: string, agora = new Date()) {
   const postos = await postosCobrados(db, contaId);
   const ciclo = (conta.ciclo === "ANUAL" ? "ANUAL" : "MENSAL") as Ciclo;
   const proxima = faturas.find((f) => (f.status === "ABERTA" || f.status === "FALHOU") && f.renovacao);
-  const pendenteCompra = faturas.find((f) => f.status === "ABERTA" && !f.renovacao);
+  const pendenteCompra = faturas.find((f) => f.status === "ABERTA" && !f.renovacao && !f.produto);
   const revisoes = faturas.filter((f) => f.revisao);
   return {
     conta,
@@ -608,4 +626,74 @@ export function faturasParaRevisar() {
 export async function resolverRevisao(faturaId: string, quem: string, agora = new Date()) {
   const r = await db.fatura.updateMany({ where: { id: faturaId, revisao: { not: null }, revisaoResolvidaEm: null }, data: { revisaoResolvidaEm: agora, revisaoResolvidaPor: quem.slice(0, 120) } });
   return r.count === 1;
+}
+
+// ---------------------------------------------------------------------------
+// Pacote Jornada 40 horas por contrato (decisão do dono, 29/11/2026): incluído no anual (Carteira ou Assessoria);
+// para os demais, compra avulsa por contrato, pela faixa de postos (acima da última faixa, valor combinado pela equipe).
+// A fatura do pacote não tem plano nem período: só registra o pagamento; o direito é "fatura PAGA do pacote do contrato".
+// ---------------------------------------------------------------------------
+
+export const PRODUTO_JORNADA = "JORNADA40";
+
+/** Pacote da jornada pago para o contrato (estorno integral ou pagamento depois do cancelamento não contam). */
+export async function temPacoteJornada(contaId: string, contratoId: string) {
+  const n = await db.fatura.count({
+    where: { contaId, produto: PRODUTO_JORNADA, contratoId, status: "PAGA", OR: [{ revisao: null }, { revisao: { not: "PAGA_APOS_CANCELAMENTO" } }] },
+  });
+  return n > 0;
+}
+
+/** Fatura do pacote em aberto para o contrato (para a tela mostrar o link de novo). */
+export function pacoteJornadaPendente(contaId: string, contratoId: string) {
+  return db.fatura.findFirst({ where: { contaId, produto: PRODUTO_JORNADA, contratoId, status: "ABERTA" }, orderBy: { criadoEm: "desc" } });
+}
+
+/**
+ * Abre a cobrança do pacote da jornada de um contrato. Idempotente: a mesma fatura em aberto volta. Sem valor combinado,
+ * o preço sai da faixa de postos do contrato; acima da última faixa, recusa ("sob consulta").
+ */
+export async function abrirCobrancaPacoteJornada(
+  contaId: string,
+  contratoId: string,
+  metodo: Metodo | "ESCOLHER",
+  email: string,
+  agora = new Date(),
+  opcoes: { valor?: Decimal.Value } = {},
+) {
+  const f = await db.$transaction(async (tx) => {
+    await travarConta(tx, contaId);
+    const c = await tx.contrato.findFirst({ where: { id: contratoId, empresa: { contaId } }, select: { id: true, numero: true, postos: true } });
+    if (!c) throw new ErroUsuario("Contrato não encontrado.");
+    const pago = await tx.fatura.findFirst({ where: { contaId, produto: PRODUTO_JORNADA, contratoId, status: "PAGA" } });
+    if (pago) throw new ErroUsuario("O pacote da jornada deste contrato já está pago.");
+    const aberta = await tx.fatura.findFirst({ where: { contaId, produto: PRODUTO_JORNADA, contratoId, status: "ABERTA" } });
+    if (aberta && opcoes.valor == null && (!aberta.vencimento || aberta.vencimento >= agora)) return garantirCobrancaNoGateway(tx, aberta.id, metodo, email);
+    const postos = c.postos ?? 0;
+    const tabela = precoJornada40(postos);
+    if (opcoes.valor == null && tabela == null) {
+      const teto = PRECOS.jornada40Faixas[PRECOS.jornada40Faixas.length - 1].ate;
+      throw new ErroUsuario(`Contratos com mais de ${teto} postos têm o pacote da jornada sob consulta. Fale com a gente.`);
+    }
+    const valor = new Decimal(opcoes.valor ?? tabela!);
+    if (aberta) await tx.fatura.update({ where: { id: aberta.id }, data: { status: "CANCELADA", canceladaEm: agora, motivoCancelamento: "Substituída por nova cobrança do pacote" } });
+    const nova = await tx.fatura.create({
+      data: {
+        contaId,
+        referencia: agora.toISOString().slice(0, 7),
+        descricao: `Pacote Jornada 40 horas: contrato ${c.numero} (${postos} postos), as duas etapas`,
+        valor: valor.toFixed(2),
+        postos,
+        vencimento: new Date(agora.getTime() + 3 * 86_400_000),
+        metodo: metodo === "ESCOLHER" ? null : metodo,
+        produto: PRODUTO_JORNADA,
+        contratoId: c.id,
+        oferta: { termosVersao: TERMOS_VERSAO, produto: PRODUTO_JORNADA, faixas: PRECOS.jornada40Faixas, ...(opcoes.valor != null ? { valorCombinado: valor.toFixed(2) } : {}) },
+      },
+    });
+    if (aberta?.gatewayId) await cancelarNoGateway([{ id: aberta.id, gatewayId: aberta.gatewayId }]).catch(() => undefined);
+    return garantirCobrancaNoGateway(tx, nova.id, metodo, email);
+  }, TX_COM_GATEWAY);
+  await registrarEvento("cobranca_aberta", { produto: PRODUTO_JORNADA });
+  return { faturaId: f.id, link: f.linkPagamento ?? "", valor: f.valor.toFixed(2), modo: cobranca().modo };
 }

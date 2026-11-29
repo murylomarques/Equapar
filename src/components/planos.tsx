@@ -25,9 +25,9 @@ export function TabelaPlanos({ exemploCarteira = true, comparar = false }: { exe
       <div className="planos">
         <div className="plano">
           <h3 className="mb-0">Raio-X</h3>
-          <p className="plano-para">Para ver os contratos e os prazos antes de tudo.</p>
+          <p className="plano-para">Consulta pelo CNPJ, antes de contratar. Não é um plano: para usar o sistema, escolha o Piloto ou a Carteira.</p>
           <div className="preco">Grátis</div>
-          <small className="plano-unidade">sem cadastro</small>
+          <small className="plano-unidade">consulta sem cadastro</small>
           <ul>
             <li>Contratos vigentes no PNCP pelo CNPJ</li>
             <li>Fim da vigência e prazo de cada um</li>
@@ -46,7 +46,9 @@ export function TabelaPlanos({ exemploCarteira = true, comparar = false }: { exe
           <div className="preco">
             <span style={{ whiteSpace: "nowrap" }}>{r$(PRECOS.pilotoPorPedido)}</span>
           </div>
-          <small className="plano-unidade">pelo 1º pedido, até {PRECOS.pilotoPostosIncluidos} postos</small>
+          <small className="plano-unidade">
+            pelo 1º pedido, contrato de até {PRECOS.pilotoPostosIncluidos} postos, acesso por {PRECOS.pilotoAcessoDias} dias
+          </small>
           {/* C3: os mesmos termos do texto aprovado, em três pontos como nos outros planos */}
           <ul>
             <li>Organização de documentos e prazos</li>
@@ -57,7 +59,9 @@ export function TabelaPlanos({ exemploCarteira = true, comparar = false }: { exe
             Assine o anual em até {PRECOS.pilotoAbatimentoDias} dias e os {r$(PRECOS.pilotoPorPedido)} viram desconto.
           </p>
           <div>
-            <Contato agenda={false} />
+            <Link href="/criar-conta?plano=piloto" className="btn">
+              Começar pelo Piloto
+            </Link>
           </div>
         </div>
         <div className="plano plano-destaque">
@@ -100,8 +104,12 @@ export function TabelaPlanos({ exemploCarteira = true, comparar = false }: { exe
             <small className="plano-unidade">
               por contrato até {PRECOS.jornada40Faixas[0].ate} postos; {r$(PRECOS.jornada40Faixas[1].valor)} até {PRECOS.jornada40Faixas[1].ate} postos
             </small>
-            <p className="secundario mb-0 plano-texto">Pedido de reequilíbrio pela EC 141/2026, com os dois cenários (manter ou reduzir as horas) lado a lado.</p>
-            <p className="legenda mb-0">Incluída no anual da Carteira. Acima de {PRECOS.jornada40Faixas[1].ate} postos, sob consulta.</p>
+            <p className="secundario mb-0 plano-texto">
+              Pedido de reequilíbrio pela EC 141/2026, com os cenários (manter as horas, reduzir as horas ou reorganizar as escalas) lado a lado.
+            </p>
+            <p className="legenda mb-0">
+              Incluída no anual da Carteira. Nos demais planos, compre o pacote do contrato no próprio pedido. Acima de {PRECOS.jornada40Faixas[1].ate} postos, sob consulta.
+            </p>
             <div>
               <Contato agenda={false} />
             </div>
@@ -154,7 +162,7 @@ export function TabelaPlanos({ exemploCarteira = true, comparar = false }: { exe
               <tbody>
                 {[
                   ["Alcance", "Consulta pontual", "Um pedido real", "Todos os contratos, todo mês", "Todos os contratos de vários clientes"],
-                  ["Como se paga", "Grátis, sem cadastro", `${r$(PRECOS.pilotoPorPedido)} pelo 1º pedido (até ${PRECOS.pilotoPostosIncluidos} postos)`, `${r$(porPosto)} por posto ao mês, mínimo ${r$(min)}`, `${r$(PRECOS.assessoria)} por mês até ${PRECOS.assessoriaPostosIncluidos.toLocaleString("pt-BR")} postos; ${r$(PRECOS.assessoriaPorPostoExtra)} por posto acima`],
+                  ["Como se paga", "Consulta grátis, sem cadastro (não é plano)", `${r$(PRECOS.pilotoPorPedido)} pelo 1º pedido (até ${PRECOS.pilotoPostosIncluidos} postos)`, `${r$(porPosto)} por posto ao mês, mínimo ${r$(min)}`, `${r$(PRECOS.assessoria)} por mês até ${PRECOS.assessoriaPostosIncluidos.toLocaleString("pt-BR")} postos; ${r$(PRECOS.assessoriaPorPostoExtra)} por posto acima`],
                   ["Contratos e prazos do PNCP pelo CNPJ", "Sim", "Sim", "Sim", "Sim"],
                   ["Memória de cálculo e arquivos editáveis", "Não", "Sim", "Sim", "Sim"],
                   ["Vários clientes e a sua marca nos PDFs", "Não", "Não", "Não", "Sim"],

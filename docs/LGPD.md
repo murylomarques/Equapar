@@ -30,7 +30,7 @@ Os dados do PNCP são públicos; registros de pessoa física vindos do PNCP são
 | Provedor de e-mail (SMTP) | E-mail e texto dos avisos | Com `SMTP_URL` |
 | Meta (WhatsApp) | Telefone e texto dos avisos | Com as chaves do WhatsApp |
 | Google | E-mail e nome no login | Com o login Google ligado |
-| Anthropic (leitura de PDF com IA) | Conteúdo da planilha de custos enviada em PDF | Com `ANTHROPIC_API_KEY`; a IA só sugere linhas, a pessoa confirma |
+| Anthropic (leitura de PDF com IA, EUA) | Conteúdo da planilha de custos e da convenção coletiva enviadas em PDF | Com `ANTHROPIC_API_KEY` e orçamento (ligada em 29/11/2026); a IA só sugere linhas, a pessoa confirma |
 | Cloudflare (Turnstile) | Sinais do navegador no formulário público | Com as chaves do Turnstile |
 
 Cada um precisa de contrato com cláusulas de proteção de dados ([PREENCHER] pelo dono).

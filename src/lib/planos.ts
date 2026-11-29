@@ -18,7 +18,8 @@ export function valorDoPlano(plano: PlanoId, opts: { postos: number; ciclo: Cicl
   else if (plano === "ASSESSORIA")
     // R$ 1.497 até 1.500 postos somados dos clientes; R$ 1 por posto acima disso (fecha a arbitragem com a Carteira)
     mensal = new Decimal(p.assessoria).plus(new Decimal(p.assessoriaPorPostoExtra).times(Math.max(0, opts.postos - p.assessoriaPostosIncluidos)));
-  else return new Decimal(0); // Grátis: nada; Piloto: cobrado por pedido, não por mês
+  else if (plano === "PILOTO") return new Decimal(PRECOS.pilotoPorPedido).toDecimalPlaces(2); // valor único, pelo 1º pedido
+  else return new Decimal(0); // sem plano: nada
   if (opts.ciclo === "MENSAL") return mensal.toDecimalPlaces(2);
   // anual: 12 meses pelo preço de N (padrão 10)
   return mensal.times(p.mesesPagosNoAnual).toDecimalPlaces(2);
@@ -79,11 +80,16 @@ export function exigirPlanoLigado() {
 /** Motivo do bloqueio, ou null se pode. */
 export function limiteDoPlano(plano: PlanoId, acao: { tipo: "gerar_pedido" } | { tipo: "adicionar_cliente"; clientesAtuais: number }): string | null {
   if (!exigirPlanoLigado()) return null;
-  if (acao.tipo === "gerar_pedido" && plano === "GRATIS") return "Gerar o pedido faz parte do Piloto ou da assinatura. Escolha um plano em Configurações › Cobrança.";
+  if (acao.tipo === "gerar_pedido" && plano === "GRATIS") return "Montar e gerar pedidos exige um plano: o Piloto (1º pedido) ou a Carteira. Escolha em Configurações › Cobrança.";
   if (acao.tipo === "adicionar_cliente") {
     const max = PRECOS.assessoriaClientes();
     if (plano !== "ASSESSORIA") return "Vários clientes fazem parte do plano Assessoria.";
     if (acao.clientesAtuais >= max) return `O plano Assessoria atual vai até ${max} clientes. Fale com a gente para ampliar.`;
   }
   return null;
+}
+
+/** A jornada já está incluída no plano: Carteira ou Assessoria no ciclo anual. */
+export function jornadaIncluidaNoPlano(plano: PlanoId, ciclo: string | null | undefined) {
+  return (plano === "CARTEIRA" || plano === "ASSESSORIA") && ciclo === "ANUAL";
 }

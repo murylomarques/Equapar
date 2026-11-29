@@ -23,7 +23,8 @@ import { oportunidade } from "@/lib/prazos";
 import { aoTrocarPlanilhaAtual, dadosInvalidarAprovacao, hashCalculo, pendenciasParaGerar, snapshotCalculo, totaisGravados, type DadosAprovacaoDesfeita, type Pendencia } from "@/lib/pedido-regras";
 import { memoriaPdf, oficioPdf, planilhaXlsx } from "@/lib/documentos";
 import { revisaoEspecialistaAtiva } from "@/lib/revisao";
-import { limiteDoPlano } from "@/lib/planos";
+import { bloqueioGerar, exigirLote, exigirPodeMontar } from "@/lib/acesso-plano";
+import { abrirCobrancaPacoteJornada } from "@/lib/cobranca-servidor";
 import { enquadramentoSugerido, etapaNaData, etapasJornada, inicioNoContrato, JORNADA, METODOLOGIA_JORNADA_VERSAO, pendenciasDoCenario, planilhaDoCenario, type Cenario } from "@/lib/jornada";
 import { proximaVersao } from "@/lib/versao-documento";
 import { aplicarConfirmadas, filtrarSugestoes, fonteDaSugestao, linhasParaConvencao, normalizarNumero, type SugestoesConvencao } from "@/lib/sugestoes-convencao";
@@ -49,6 +50,7 @@ async function criarPedido(ctx: Awaited<ReturnType<typeof exigir>>, contratoId: 
     where: { contratoId: c.id, estado: { in: ["EM_ANALISE", "CALCULO_VALIDADO"] }, gatilho: jornada ? "JORNADA_EC141" : { not: "JORNADA_EC141" } },
   });
   if (aberto) return aberto;
+  await exigirPodeMontar(ctx, { id: c.id, postos: c.postos }, jornada); // plano obrigatório (29/11/2026)
   const completo = await db.contrato.findUnique({ where: { id: c.id }, include: { convencao: true, pedidos: true } });
   const op = completo ? oportunidade(completo) : null;
   // reaproveita a planilha "agora" do último pedido deferido como planilha atual
@@ -106,6 +108,7 @@ export async function iniciarPedidosEmLote(_: Resultado, fd: FormData): Promise<
     if (!ids.length) return { erro: "Nenhum contrato selecionado." };
     const motivo = texto(fd, "motivo") === "JORNADA" ? "JORNADA" : "CONVENCAO";
     if (motivo === "JORNADA") acaoJornada(ctx.usuario.email, "JORNADA_EC141"); // D0
+    exigirLote(ctx, ids.length, motivo === "JORNADA");
     for (const id of ids) await criarPedido(ctx, id, motivo);
   });
   if (r.erro) return r;
@@ -560,8 +563,9 @@ export async function concluirPasso4(_: Resultado, fd: FormData): Promise<Result
 export async function gerarPedido(_: Resultado, fd: FormData): Promise<Resultado> {
   const r = await tentar(async (): Promise<Resultado | void> => {
     const { ctx, p } = await pedidoEditavel(fd);
-    const limite = limiteDoPlano(ctx.conta.plano, { tipo: "gerar_pedido" }); // 4.2
-    if (limite) return { erro: limite };
+    const contrato = await db.contrato.findUniqueOrThrow({ where: { id: p.contratoId }, select: { id: true, postos: true } });
+    const bloqueio = await bloqueioGerar(ctx, { id: p.id, gatilho: p.gatilho, contrato }); // plano obrigatório (29/11/2026)
+    if (bloqueio) return { erro: bloqueio.mensagem };
     const docs = await db.documento.findMany({ where: { pedidoId: p.id } });
     const pend = pendenciasParaGerar(p, docs, 5);
     if (pend.length) return recusarPorPendencias(p.id, pend, "O pedido ainda não pode ser gerado:");
@@ -1147,5 +1151,23 @@ export async function descartarSugestoesConvencao(_: Resultado, fd: FormData): P
     await db.pedido.update({ where: { id: p.id }, data: { sugestoesConvencao: Prisma.DbNull } });
     revalidatePath(`/app/pedidos/${p.id}/passo/3`);
     return { ok: "Sugestões descartadas." };
+  });
+}
+
+/** Pacote Jornada 40 horas do contrato (fora do anual): abre a cobrança; o Gerar libera quando o pagamento for confirmado. Só o Dono. */
+export async function comprarPacoteJornada(_: Resultado, fd: FormData): Promise<Resultado> {
+  return tentar(async (): Promise<Resultado | void> => {
+    const ctx = await exigir("gerenciar_conta");
+    const p = await pedidoDaConta(ctx, texto(fd, "pedidoId"));
+    if (p.gatilho !== "JORNADA_EC141") return { erro: "O pacote é só para o pedido da jornada." };
+    const r = await abrirCobrancaPacoteJornada(ctx.conta.id, p.contratoId, "ESCOLHER", ctx.usuario.email);
+    await registrarHistorico(ctx, `Abriu a cobrança do pacote Jornada 40 horas (R$ ${r.valor.replace(".", ",")})`, { pedidoId: p.id, contratoId: p.contratoId });
+    revalidatePath(`/app/pedidos/${p.id}/passo/5`);
+    return {
+      ok:
+        r.modo === "simulacao"
+          ? "Cobrança aberta (simulação). Use Simular pagamento na fatura, em Configurações › Cobrança."
+          : "Cobrança aberta. Pague pelo link; o botão Gerar libera quando o pagamento for confirmado.",
+    };
   });
 }

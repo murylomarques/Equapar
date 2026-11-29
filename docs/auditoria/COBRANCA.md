@@ -22,13 +22,13 @@ Confirmado no código: a Equapar usa só **cobranças avulsas** (`/payments`) no
 - **Acesso pago = períodos efetivamente pagos.** Cada fatura diz o que compra (plano, ciclo, período). O plano da conta é recalculado a partir das faturas pagas (`direitoDeAcesso`, `planoEfetivo`). Escolher um plano nunca libera nada antes do pagamento.
 - **Compra/upgrade:** abre a cobrança; o período começa no pagamento. O período anterior **não vira crédito automático** (decisão comercial pendente; a tela avisa antes de confirmar).
 - **Downgrade entre planos pagos** e **troca de ciclo:** valem na renovação.
-- **Cancelamento (Grátis):**
+- **Cancelamento (fica "sem plano", GRATIS no banco; não existe plano grátis desde 29/11/2026):**
   - com período pago em andamento: cancela a **renovação**; o acesso pago segue até o fim do período; a data e as consequências aparecem antes de confirmar; pode ser desfeito até a data ("Manter a assinatura");
-  - sem período pago: Grátis na hora.
+  - sem período pago: sem plano na hora.
   - Dados, documentos, histórico e exportação ficam preservados em todos os casos.
 - **O que é cancelado:** só fatura em aberto cujo período **ainda não começou** (compra não paga ou renovação futura). Fatura cujo período já começou corresponde a serviço prestado: continua devida.
 - **Renovação:** gerada 7 dias antes do fim do período (rotina de hora em hora no worker e no cron), uma por período (trava por conta), com o valor recalculado pelos postos ativos naquele dia. Paga com atraso, mantém a continuidade (o período começa no fim do anterior).
-- **Atraso:** a régua existente (3 tentativas, carência de 15 dias, depois somente leitura) vale só para fatura **devida**. Conta Grátis sem fatura devida nunca fica em atraso.
+- **Atraso:** a régua existente (3 tentativas, carência de 15 dias, depois somente leitura) vale só para fatura **devida**. Conta sem plano e sem fatura devida nunca fica em atraso.
 - **Pagamento depois do cancelamento:** registrado como pago, **não compra período** e fica marcado para devolução (`revisao = PAGA_APOS_CANCELAMENTO`).
 - **Estorno integral:** o período daquela fatura deixa de contar; os outros períodos pagos continuam (ex.: estornar um upgrade não tira o anual já pago).
 - **Estorno parcial:** acesso mantido, valor registrado, marcado para revisão humana.
@@ -90,3 +90,34 @@ Decisão conservadora autorizada pelo dono: sem política de crédito aprovada, 
 | Cancelamento | No fim do período pago, desfazível até a data. |
 
 Testes: `assinatura.db.test.ts` ("Revisão final: sem cobrança ambígua pela tela").
+
+## Plano obrigatório, Piloto comprável e pacote da jornada (29/11/2026)
+
+Decisões do dono em 29/11/2026: não há plano grátis; o Piloto se contrata sozinho (ou pela equipe); a jornada entra no anual
+ou como pacote por contrato. Código: `src/lib/acesso-plano.ts` (regras), `src/lib/assinatura.ts` (`preverMudanca`,
+`fimDoPeriodo`), `src/lib/cobranca-servidor.ts` (`abrirCobrancaDoPlano`, `abrirCobrancaPacoteJornada`, `temPacoteJornada`),
+`scripts/cobranca-manual.ts` (comando da equipe). Testes: `src/lib/plano-obrigatorio.db.test.ts`.
+
+**Com `COBRANCA_EXIGIR_PLANO=true`** (ligado em produção em 29/11/2026):
+
+| Situação | Pode | Não pode |
+|---|---|---|
+| Sem plano (conta nova ou cancelada) | Ver carteira, prazos e convenções; importar do PNCP; acompanhar pedidos já gerados (protocolo, resposta, apostila, notas, recebimento) e receber os avisos desses pedidos; pagar e exportar | Começar ou gerar pedido; avisos de prazo (60/30/7, data-base, jornada) e resumo semanal; IA |
+| Piloto (R$ 1.500, acesso de 60 dias) | 1 pedido de repactuação gerado, de um contrato com até 50 postos (ou o combinado na fatura); rascunhos à vontade até gerar; o pedido gerado é acompanhado depois dos 60 dias | 2º pedido, lote, contrato acima do limite; jornada sem o pacote |
+| Carteira / Assessoria | Pedidos sem limite | Jornada só no anual ou com o pacote do contrato |
+
+- Demonstração e equipe interna (`PAINEL_EMAILS`) não são bloqueadas.
+- O bloqueio aparece antes do clique: faixa no topo da conta sem plano, página "Novo pedido" e passo 5 ("Gerar"). O servidor confere de novo em `criarPedido`, `iniciarPedidosEmLote` e `gerarPedido`.
+
+**Piloto:**
+- Compra em Configurações › Cobrança (só quem nunca teve Piloto e não tem plano pago em andamento). Fatura com `plano=PILOTO`, `ciclo="PILOTO"`; pago, período de `PRECOS.pilotoAcessoDias` (60) dias e `pilotoInicio` marcado. Não renova.
+- Do Piloto em andamento para Carteira ou Assessoria: compra na hora (as outras trocas com período pago continuam combinadas com a equipe). No anual em até 60 dias do início do Piloto, o valor do Piloto é abatido uma vez (`abatimentoDoPiloto`).
+- Fora da garantia de 30 dias (é projeto, termos §7). Sem "cancelar a renovação": termina sozinho.
+- Acima de 50 postos ("sob consulta"): a equipe abre com `scripts/cobranca-manual.ts piloto <email> --valor V --postos N`; o limite combinado fica na oferta da fatura e vale na regra.
+
+**Pacote Jornada 40 horas:**
+- Incluído em Carteira ou Assessoria no ciclo anual. Nos demais, compra por contrato no passo 5 do pedido da jornada (só o Dono) ou pela equipe (`cobranca-manual.ts jornada <email> <contrato> [--valor V]`).
+- Preço pela faixa de postos do contrato (`PRECOS.jornada40Faixas`: R$ 990 até 30, R$ 1.990 até 100); acima, sob consulta (só a equipe abre, com valor combinado).
+- Fatura com `produto="JORNADA40"` e `contratoId`, sem plano e sem período: o pagamento só registra; o direito é "fatura PAGA do pacote daquele contrato" (estorno integral tira). A compra de plano não cancela o pacote em aberto, e o pacote em aberto não trava a renovação.
+
+**Pontos para o advogado:** o acesso de 60 dias do Piloto e o pacote da jornada aparecem na oferta aceita na compra (termos, §1), mas não estão escritos nos termos (§7 fala do Piloto sem prazo; a jornada não é citada).

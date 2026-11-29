@@ -10,6 +10,7 @@ import { FormAcao } from "@/components/form-acao";
 import { BotaoEnvio } from "@/components/botao-envio";
 import { Alerta, CabecalhoPagina } from "@/components/ui/estrutura";
 import { iniciarPedido } from "../acoes";
+import { bloqueioMontar } from "@/lib/acesso-plano";
 
 export const metadata: Metadata = { title: "Novo pedido | Equapar" };
 
@@ -30,6 +31,7 @@ export default async function NovoPedido({ searchParams }: { searchParams: Promi
   if (!c) notFound();
   const aberto = await db.pedido.findFirst({ where: { contratoId: c.id, estado: { in: ["EM_ANALISE", "CALCULO_VALIDADO"] } } });
   if (aberto) redirect(`/app/pedidos/${aberto.id}`);
+  const bloqueio = await bloqueioMontar(ctx, { id: c.id, postos: c.postos }); // plano obrigatório (29/11/2026)
   return (
     <>
       <CabecalhoPagina
@@ -63,6 +65,19 @@ export default async function NovoPedido({ searchParams }: { searchParams: Promi
               Este contrato está marcado como reajuste por índice. A conta completa da Equapar é para repactuação de contratos com mão de obra.
             </Alerta>
           )}
+          {bloqueio ? (
+            <Alerta tipo="atencao" titulo="Para montar o pedido, escolha um plano" className="mt-24">
+              <p className="mb-8">{bloqueio.mensagem}</p>
+              <div className="fileira">
+                <Link href="/app/configuracoes?aba=cobranca" className="btn btn-primario">
+                  Ver os planos
+                </Link>
+                <Link href="/app/pedido-exemplo" className="btn btn-discreto">
+                  Ver um pedido de exemplo
+                </Link>
+              </div>
+            </Alerta>
+          ) : (
           <FormAcao action={iniciarPedido} semToast className="mt-24">
             <input type="hidden" name="contratoId" value={c.id} />
             <div className="fileira">
@@ -72,6 +87,7 @@ export default async function NovoPedido({ searchParams }: { searchParams: Promi
               </Link>
             </div>
           </FormAcao>
+          )}
         </section>
         <aside className="cartao" aria-labelledby="novo-pedido-contrato">
           <h2 id="novo-pedido-contrato">Contrato</h2>

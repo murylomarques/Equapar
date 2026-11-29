@@ -10,6 +10,7 @@ import { aReceber, estaAReceber, LANCAMENTOS_A_RECEBER, saldoAReceber, type Pedi
 import { data, diasAte, hojeUTC, plural, reais, reaisResumo } from "./format";
 import { afetadoPelaJornada } from "./jornada";
 import { jornadaLiberada } from "./chaves";
+import { exigirPlanoLigado } from "./planos";
 
 type Prefs = { prazo?: "EMAIL" | "WHATSAPP" | "AMBOS"; resposta?: "EMAIL" | "WHATSAPP" | "AMBOS"; deferido?: "EMAIL" | "WHATSAPP" | "AMBOS"; semanal?: boolean; hora?: number };
 
@@ -188,6 +189,8 @@ export async function rodarAvisos({ contaId, agora = new Date() }: { contaId?: s
     // C6/L9: demonstração e contas só com empresas de exemplo (fictícias) não recebem avisos
     if (conta.demo || (conta.empresas.length > 0 && conta.empresas.every((e) => e.exemplo))) continue;
     const usuarios = conta.membros.map((m) => m.usuario);
+    // plano obrigatório (29/11/2026): sem plano, só os avisos dos pedidos já gerados (resposta do órgão, apostilamento)
+    const comPlano = !exigirPlanoLigado() || conta.plano !== "GRATIS";
     const contratos = await db.contrato.findMany({
       where: { arquivado: false, empresa: { contaId: conta.id } },
       include: { convencao: true, pedidos: { include: LANCAMENTOS_A_RECEBER } },
@@ -196,7 +199,7 @@ export async function rodarAvisos({ contaId, agora = new Date() }: { contaId?: s
     for (const c of contratos) {
       const d = diasAte(c.vigenciaFim, agora);
       const tipo = d < 0 ? null : d <= 7 ? "D7" : d <= 30 ? "D30" : d <= 60 ? "D60" : null;
-      if (tipo) {
+      if (tipo && comPlano) {
         await avisarContrato(conta, usuarios, c, tipo);
         resumo.prazos++;
       }
@@ -230,7 +233,7 @@ export async function rodarAvisos({ contaId, agora = new Date() }: { contaId?: s
       porConvencao.set(c.convencao.id, g);
     }
     for (const { conv, contratos: doGrupo } of porConvencao.values()) {
-      const m = marcoDataBase(conv, hoje);
+      const m = comPlano ? marcoDataBase(conv, hoje) : null;
       if (!m) continue;
       await avisarDataBase(conta, usuarios, conv, doGrupo, m);
       resumo.dataBase++;
@@ -238,7 +241,7 @@ export async function rodarAvisos({ contaId, agora = new Date() }: { contaId?: s
 
     // 5.1: aviso único por conta sobre a jornada (EC 141/2026), com a fonte, quando há contrato afetado
     const afetados = contratos.filter((c) => afetadoPelaJornada(c));
-    if (jornadaLiberada() && !conta.avisoJornadaEm && afetados.length > 0) {
+    if (comPlano && jornadaLiberada() && !conta.avisoJornadaEm && afetados.length > 0) {
       let enviados = 0;
       for (const u of usuarios) {
         // só para quem recebe os avisos de prazo por e-mail (não há modelo de WhatsApp para este aviso)
@@ -279,7 +282,7 @@ export async function rodarAvisos({ contaId, agora = new Date() }: { contaId?: s
     }
 
     // Resumo semanal: segunda às 7h (ou no horário escolhido)
-    if (segunda) {
+    if (segunda && comPlano) {
       const acoes = contratos.flatMap((c) => acoesDoContrato(c, hoje)).filter((a) => !a.limite || diasAte(a.limite, agora) <= 7);
       const comPrazo = contratosComPrazoEm(contratos, 7, hoje).length; // L1: mesma regra do cartão de Hoje e do filtro
       const aguardando = contratos.flatMap((c) => c.pedidos.filter((p) => p.estado === "PROTOCOLADO").map((p) => ({ c, p })));

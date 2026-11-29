@@ -11,6 +11,10 @@
  */
 import Decimal from "decimal.js";
 import type { Ciclo, PlanoId } from "./planos";
+import { PRECOS } from "./precos";
+
+/** Ciclo gravado na fatura do Piloto: período único de PRECOS.pilotoAcessoDias, sem renovação. */
+export const CICLO_PILOTO = "PILOTO";
 
 export type StatusFatura = "ABERTA" | "PAGA" | "FALHOU" | "CANCELADA" | "ESTORNADA";
 export type EventoGateway = "PAGO" | "VENCIDO" | "ESTORNADO" | "ESTORNO_PARCIAL" | "CANCELADO" | "RESTAURADO" | "CHARGEBACK";
@@ -18,8 +22,9 @@ export type EventoGateway = "PAGO" | "VENCIDO" | "ESTORNADO" | "ESTORNO_PARCIAL"
 /** Ordem de valor dos planos pagos, para separar upgrade (imediato) de downgrade (no fim do período). */
 export const ORDEM_PLANO: Record<PlanoId, number> = { GRATIS: 0, PILOTO: 1, CARTEIRA: 2, ASSESSORIA: 3 };
 
-/** Fim do período: mesmo dia do mês seguinte (ou do ano seguinte), em UTC; dia 31 vira o último dia do mês. */
-export function fimDoPeriodo(inicio: Date, ciclo: Ciclo): Date {
+/** Fim do período: mesmo dia do mês seguinte (ou do ano seguinte), em UTC; dia 31 vira o último dia do mês. Piloto: N dias. */
+export function fimDoPeriodo(inicio: Date, ciclo: Ciclo | typeof CICLO_PILOTO): Date {
+  if (ciclo === CICLO_PILOTO) return new Date(inicio.getTime() + PRECOS.pilotoAcessoDias * 86_400_000);
   const meses = ciclo === "ANUAL" ? 12 : 1;
   const y = inicio.getUTCFullYear();
   const m = inicio.getUTCMonth() + meses;
@@ -136,12 +141,14 @@ export type ContaRegra = {
   renovacaoCancelada: boolean;
   mudancaAgendada: PlanoId | null;
   mudancaAgendadaEm: Date | null;
+  /** Início do Piloto já pago (o Piloto é um só por conta). */
+  pilotoInicio?: Date | null;
 };
 
 /**
  * Plano efetivo da conta. Sem período pago ativo:
  *  - com renovação devida em aberto (régua de cobrança), mantém o plano até a carência decidir;
- *  - senão, volta ao Grátis (os dados ficam; só as funções pagas param).
+ *  - senão, fica sem plano (GRATIS no banco): os dados ficam para consulta; montar pedidos e avisos param.
  */
 export function planoEfetivo(conta: ContaRegra, faturas: FaturaRegra[], agora: Date): { plano: PlanoId; planoVigenteAte: Date | null; limparAgendamento: boolean; ciclo?: string | null } {
   const vencida = !!conta.mudancaAgendadaEm && conta.mudancaAgendadaEm <= agora;
@@ -171,17 +178,40 @@ export function preverMudanca(conta: ContaRegra & { ciclo?: string }, destino: P
       efeito: "AGENDADO",
       quando: conta.planoVigenteAte,
     };
-  if (destino === "PILOTO") return { possivel: false, titulo: "O Piloto é contratado por pedido", linhas: ["Fale com a gente pelo e-mail de contato para começar."], efeito: "NENHUM", quando: null };
+  if (destino === "PILOTO") {
+    if (ativo) return { possivel: false, titulo: "O Piloto é para começar", linhas: ["Sua conta já tem um plano pago em andamento."], efeito: "NENHUM", quando: null };
+    if (conta.pilotoInicio)
+      return {
+        possivel: false,
+        titulo: "O Piloto já foi usado nesta conta",
+        linhas: ["O Piloto cobre o primeiro pedido. Para continuar montando pedidos, assine a Carteira."],
+        efeito: "NENHUM",
+        quando: null,
+      };
+    return {
+      possivel: true,
+      titulo: "Contratar o Piloto",
+      linhas: [
+        `${reaisInteiro(PRECOS.pilotoPorPedido)} pelo primeiro pedido de repactuação, de um contrato com até ${PRECOS.pilotoPostosIncluidos} postos.`,
+        `O acesso vale por ${PRECOS.pilotoAcessoDias} dias a partir da confirmação do pagamento. O pedido gerado continua acompanhado depois disso (protocolo, resposta e recebimento).`,
+        `Se assinar a Carteira anual em até ${PRECOS.pilotoAbatimentoDias} dias do início do Piloto, o valor pago nele é abatido da primeira fatura anual.`,
+      ],
+      efeito: "IMEDIATO_APOS_PAGAMENTO",
+      quando: null,
+    };
+  }
   if (destino === "GRATIS") {
-    if (conta.plano === "GRATIS" && !ativo) return { possivel: false, titulo: "Sua conta já está no plano Grátis", linhas: [], efeito: "NENHUM", quando: null };
+    if (conta.plano === "GRATIS" && !ativo) return { possivel: false, titulo: "Sua conta já está sem plano", linhas: [], efeito: "NENHUM", quando: null };
+    if (ativo && conta.plano === "PILOTO")
+      return { possivel: false, titulo: "O Piloto não renova", linhas: [`Ele termina sozinho em ${dataBr(conta.planoVigenteAte!)}. Nenhuma cobrança nova é gerada.`], efeito: "NENHUM", quando: null };
     if (ativo)
       return {
         possivel: true,
         titulo: "Cancelar a renovação",
         linhas: [
           `Você continua com o plano atual até ${dataBr(conta.planoVigenteAte!)}, o período já pago.`,
-          "Depois dessa data a conta passa para o Grátis: as funções pagas param, nenhuma cobrança nova é gerada.",
-          "Seus contratos, pedidos, documentos e histórico ficam guardados e podem ser exportados a qualquer momento.",
+          "Depois dessa data a conta fica sem plano: montar pedidos e receber avisos de prazo param, e nenhuma cobrança nova é gerada.",
+          "Seus contratos, pedidos, documentos e histórico ficam para consulta e exportação, nos prazos dos termos de uso.",
           "Você pode desfazer o cancelamento até essa data.",
         ],
         efeito: "AGENDADO",
@@ -189,8 +219,8 @@ export function preverMudanca(conta: ContaRegra & { ciclo?: string }, destino: P
       };
     return {
       possivel: true,
-      titulo: "Voltar para o Grátis agora",
-      linhas: ["Não há período pago em andamento. Cobranças ainda não iniciadas são canceladas.", "Seus dados ficam guardados e podem ser exportados."],
+      titulo: "Ficar sem plano agora",
+      linhas: ["Não há período pago em andamento. Cobranças ainda não iniciadas são canceladas.", "Seus dados ficam para consulta e exportação, nos prazos dos termos de uso."],
       efeito: "IMEDIATO",
       quando: agora,
     };
@@ -206,6 +236,18 @@ export function preverMudanca(conta: ContaRegra & { ciclo?: string }, destino: P
       linhas: [`O plano atual continua até ${dataBr(conta.planoVigenteAte!)}. A partir daí, a renovação é cobrada no plano novo.`, "Nada é cobrado agora."],
       efeito: "AGENDADO",
       quando: conta.planoVigenteAte,
+    };
+  // Piloto em andamento → assinatura: contrata na hora (o Piloto não renova; o abatimento do anual vale em até 60 dias)
+  if (ativo && conta.plano === "PILOTO")
+    return {
+      possivel: true,
+      titulo: "Assinar o plano",
+      linhas: [
+        "Abrimos uma cobrança. O plano passa a valer quando o pagamento for confirmado; o período começa nesse dia.",
+        ...(cicloNovo === "ANUAL" ? [`No anual, o valor pago no Piloto é abatido desta fatura se a assinatura for em até ${PRECOS.pilotoAbatimentoDias} dias do início do Piloto.`] : []),
+      ],
+      efeito: "IMEDIATO_APOS_PAGAMENTO",
+      quando: null,
     };
   // upgrade com período pago em andamento: sem política de crédito aprovada, não há cobrança segura
   // (cobrar o plano novo inteiro sobreporia períodos; descontar seria um crédito não aprovado). Vai para análise.
@@ -229,6 +271,8 @@ export function preverMudanca(conta: ContaRegra & { ciclo?: string }, destino: P
     quando: null,
   };
 }
+
+const reaisInteiro = (v: number) => `R$ ${v.toLocaleString("pt-BR")}`;
 
 function dataBr(d: Date) {
   return d.toLocaleDateString("pt-BR", { timeZone: "UTC" });

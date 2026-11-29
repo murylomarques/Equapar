@@ -24,7 +24,7 @@ export function FormRelatorio({ cnpj }: { cnpj: string }) {
           </a>
         ) : null}
         <p className="legenda mt-16 mb-0">
-          Quer montar o pedido? <Link href={`/criar-conta?cnpj=${cnpj}`}>Criar conta grátis</Link>
+          Quer montar o pedido? <Link href={`/criar-conta?cnpj=${cnpj}`}>Criar a conta</Link>
         </p>
       </div>
     );

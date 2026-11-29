@@ -137,7 +137,7 @@ export async function removerPessoa(_: Resultado, fd: FormData): Promise<Resulta
 /**
  * P0: mudança de plano com regra única (lib/assinatura.ts, preverMudanca), a mesma que a tela mostra antes de confirmar:
  *  - compra ou upgrade: abre a cobrança; o plano vale quando o pagamento for confirmado;
- *  - Grátis com período pago: cancela a renovação; o acesso pago segue até o fim do período;
+ *  - "sem plano" (GRATIS) com período pago: cancela a renovação; o acesso pago segue até o fim do período;
  *  - downgrade entre planos pagos ou troca de ciclo: vale na renovação;
  *  - nada é cobrado proporcionalmente nem vira crédito sem regra comercial explícita.
  */
@@ -166,15 +166,15 @@ export async function mudarPlano(_: Resultado, fd: FormData): Promise<Resultado>
       await registrarEvento("renovacao_cancelada", { motivo, agendado: r.agendado });
       await registrarHistorico(
         ctx,
-        r.devolucao ? `Cancelou a assinatura com devolução de R$ ${r.devolucao.valor}` : r.agendado ? `Cancelou a renovação; o plano pago segue até ${data(r.ate)}` : "Voltou ao plano Grátis",
+        r.devolucao ? `Cancelou a assinatura com devolução de R$ ${r.devolucao.valor}` : r.agendado ? `Cancelou a renovação; o plano pago segue até ${data(r.ate)}` : "Ficou sem plano (só consulta)",
       );
       revalidatePath("/app", "layout");
       return {
         ok: r.devolucao
           ? `Assinatura cancelada. ${r.devolucao.explicacao} A devolução é feita pelo mesmo meio de pagamento, em até 10 dias úteis; a confirmação foi enviada por e-mail.`
           : r.agendado
-          ? `Renovação cancelada. Você continua com o plano atual até ${data(r.ate)}; depois, a conta passa para o Grátis. Seus dados ficam guardados.`
-          : "Conta no plano Grátis. Seus dados continuam aqui e disponíveis para exportar.",
+          ? `Renovação cancelada. Você continua com o plano atual até ${data(r.ate)}; depois, a conta fica sem plano, só para consulta e exportação.`
+          : "A conta ficou sem plano. Seus dados continuam disponíveis para consulta e exportação, nos prazos dos termos de uso.",
       };
     }
     if (prev.efeito === "AGENDADO") {
