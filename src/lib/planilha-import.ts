@@ -4,6 +4,7 @@ import type { LinhaPlanilha, ModuloId, PlanilhaCustos, TipoPosto } from "./calcu
 import { MODULOS } from "./calculo/tipos";
 import { novoId } from "./calculo/modelo";
 import type { LeituraIa } from "./ia";
+import { lerNumeroBr } from "./numero-br";
 
 /**
  * Leitura de planilha de custos em Excel (modelo IN 05/2017).
@@ -72,26 +73,10 @@ function origem(c: ExcelJS.Cell, tipo: NonNullable<LinhaPlanilha["origem"]>["tip
  * (1800.00), ponto+vírgula segue pt-BR (1.800,00) e 1.800 isolado fica ambíguo.
  */
 function numeroTexto(s0: string): { n: number; pct: boolean; ambiguo?: string } | null {
-  const bruto = s0.trim();
-  const pct = /%\s*$/.test(bruto);
-  let s = bruto.replace(/^R\$\s*/i, "").replace(/%\s*$/, "").replace(/\s/g, "");
-  if (!/^-?[\d.,]+$/.test(s)) return null;
-  const virgula = s.lastIndexOf(",");
-  const ponto = s.lastIndexOf(".");
-  if (virgula >= 0 && ponto >= 0) {
-    if (virgula < ponto) return { n: NaN, pct, ambiguo: "Separadores em ordem incomum; confirme o valor" };
-    s = s.replace(/\./g, "").replace(",", ".");
-  } else if (virgula >= 0) {
-    const casas = s.length - virgula - 1;
-    if (casas === 3 && /^-?\d{1,3},\d{3}$/.test(s)) return { n: NaN, pct, ambiguo: "Vírgula com três casas pode ser decimal ou milhar" };
-    s = s.replace(/\./g, "").replace(",", ".");
-  } else if (ponto >= 0) {
-    const casas = s.length - ponto - 1;
-    if (casas === 3 && /^-?\d{1,3}\.\d{3}$/.test(s)) return { n: NaN, pct, ambiguo: "Ponto com três casas pode ser decimal ou milhar" };
-    if ((s.match(/\./g) ?? []).length > 1) return { n: NaN, pct, ambiguo: "Mais de um ponto sem separador decimal explícito" };
-  }
-  const n = Number(s);
-  return Number.isFinite(n) ? { n, pct } : null;
+  const r = lerNumeroBr(s0);
+  if (!r) return null;
+  if ("ambiguo" in r) return { n: NaN, pct: r.pct, ambiguo: r.ambiguo };
+  return { n: r.n, pct: r.pct };
 }
 
 function numeroCelula(c: ExcelJS.Cell): NumeroLido | { pendencia: string; origem: NumeroLido["origem"] } | null {

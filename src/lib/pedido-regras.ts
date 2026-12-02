@@ -279,3 +279,15 @@ export function hashCalculo(p: BaseCalculo): string {
 export function aprovacaoValida(p: BaseCalculo & Pick<Pedido, "memoriaAprovadaEm" | "hashCalculo">): boolean {
   return !!p.memoriaAprovadaEm && (!p.hashCalculo || p.hashCalculo === hashCalculo(p));
 }
+
+/**
+ * Regra mais rígida, a dos documentos: só é versão final (sem marca de RASCUNHO e com o selo de aprovada)
+ * a memória aprovada COM assinatura do cálculo igual à base atual e com a versão aprovada registrada.
+ * Aprovação antiga sem assinatura vale para as telas (aprovacaoValida), mas não carimba documento como aprovado.
+ * A rota do arquivo final ainda confere a versão no banco (validarDocumentoFinal).
+ */
+export function versaoFinalValida(p: BaseCalculo & Pick<Pedido, "memoriaAprovadaEm" | "hashCalculo" | "memoriaVersaoAprovadaId">): boolean {
+  return !!p.hashCalculo && !!p.memoriaVersaoAprovadaId && aprovacaoValida(p);
+}
+
+export const MARCA_RASCUNHO = "RASCUNHO — NÃO APROVADO";

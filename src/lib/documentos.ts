@@ -1,9 +1,9 @@
 import "server-only";
 import ExcelJS from "exceljs";
 import { nomeAbaUnico } from "./excel-nomes";
-import { aprovacaoValida } from "./pedido-regras";
+import { MARCA_RASCUNHO, versaoFinalValida } from "./pedido-regras";
 import JSZip from "jszip";
-import { AlignmentType, Document, Packer, Paragraph, TextRun } from "docx";
+import { AlignmentType, Document, Header, Packer, Paragraph, TextRun } from "docx";
 import { db } from "./db";
 import { brl, calcularPlanilha, pct, dec } from "./calculo/motor";
 import { MODULOS, type PlanilhaCustos } from "./calculo/tipos";
@@ -46,6 +46,15 @@ async function carregar(pedidoId: string, contaId: string) {
 }
 
 type Dados = Awaited<ReturnType<typeof carregar>>;
+
+/** Documento de pedido sem versão final aprovada é RASCUNHO dentro do próprio arquivo, não só no nome. */
+const ehRascunho = (d: Dados) => !versaoFinalValida(d.p);
+
+function marcarRascunho(pdf: Pdf, d: Dados) {
+  if (!ehRascunho(d)) return;
+  pdf.selo(MARCA_RASCUNHO, COR.carimbo);
+  pdf.marcaDagua(MARCA_RASCUNHO);
+}
 
 /** D0: documento da jornada enquanto a chave mestra estiver desligada (só PAINEL_EMAILS chegam aqui). */
 function simulacaoJornada(d: Dados) {
@@ -215,9 +224,12 @@ export async function oficioDocx(pedidoId: string, contaId: string) {
     styles: { default: { document: { run: { font: "Arial", size: 22 } } } },
     sections: [
       {
+        // rascunho: cabeçalho repetido em todas as páginas, além da linha no topo
+        ...(ehRascunho(d) ? { headers: { default: new Header({ children: [new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ text: MARCA_RASCUNHO, bold: true, color: "B23A1C", size: 24 })] })] }) } } : {}),
         children: [
           new Paragraph({
             children: [
+              ...(ehRascunho(d) ? [new TextRun({ text: `${MARCA_RASCUNHO} `, bold: true, color: "B23A1C", size: 22 })] : []),
               ...(simulacaoJornada(d) ? [new TextRun({ text: `${MARCA_SIMULACAO_JORNADA} `, bold: true, color: "B23A1C", size: 22 })] : []),
               new TextRun({ text: "MINUTA — revise com seu jurídico antes de protocolar", italics: true, color: "B23A1C", size: 18 }),
             ],
@@ -244,6 +256,7 @@ export async function oficioPdf(pedidoId: string, contaId: string) {
   const t = textoOficio(d);
   const m = marca(d);
   const pdf = await Pdf.criar(`Ofício · Contrato ${d.p.contrato.numero} · minuta gerada por ${m.nome}`, m.cor, await logoDe(m.logo));
+  marcarRascunho(pdf, d);
   if (simulacaoJornada(d)) pdf.selo(MARCA_SIMULACAO_JORNADA, COR.carimbo);
   pdf.texto("MINUTA — revise com seu jurídico antes de protocolar", { tam: 8, cor: COR.carimbo });
   for (const [i, l] of t.cabecalho.entries()) pdf.texto(l, { tam: i === 0 ? 12 : 10, negrito: i === 0, espaco: 0 });
@@ -269,7 +282,8 @@ export async function memoriaPdf(pedidoId: string, contaId: string) {
   const conv = p.convencao ?? c.convencao;
   const m = marca(d);
   const pdf = await Pdf.criar(`Memória de cálculo · Contrato ${c.numero} · ${m.nome} · regra ${calc.versaoRegra}`, m.cor, await logoDe(m.logo));
-  if (aprovacaoValida(p)) pdf.selo("MEMÓRIA APROVADA", COR.verde);
+  if (versaoFinalValida(p)) pdf.selo("MEMÓRIA APROVADA", COR.verde);
+  marcarRascunho(pdf, d);
   if (simulacaoJornada(d)) pdf.selo(MARCA_SIMULACAO_JORNADA, COR.carimbo);
   pdf.titulo(p.gatilho === "JORNADA_EC141" ? "Memória de cálculo da adequação à jornada" : "Memória de cálculo da repactuação");
   pdf.texto(`Contrato ${c.numero} · ${c.orgao}`, { tam: 11, negrito: true, espaco: 2 });
@@ -356,8 +370,10 @@ export async function memoriaPdf(pedidoId: string, contaId: string) {
 
   pdf.regua();
   pdf.texto(
-    aprovacaoValida(p) ? `Memória aprovada por ${p.memoriaAprovadaPor} em ${dataLocal(p.memoriaAprovadaEm!)}.` : "Memória ainda não aprovada por Contador ou Dono.",
-    { tam: 9, cor: aprovacaoValida(p) ? COR.verde : COR.carimbo },
+    versaoFinalValida(p)
+      ? `Memória aprovada por ${p.memoriaAprovadaPor} em ${dataLocal(p.memoriaAprovadaEm!)}.`
+      : "RASCUNHO: esta versão da memória não está aprovada por Contador ou Dono. Não protocole este documento.",
+    { tam: 9, cor: versaoFinalValida(p) ? COR.verde : COR.carimbo },
   );
   pdf.texto(
     "Os números vêm da planilha da proposta e da convenção informadas pelo usuário. A Equapar aplica a estrutura de cálculo; a revisão por profissional habilitado é recomendada antes do protocolo.",
@@ -376,6 +392,17 @@ export async function planilhaXlsx(pedidoId: string, contaId: string) {
   const wb = new ExcelJS.Workbook();
   wb.creator = marca(d).nome;
   const moeda = '"R$" #,##0.00;[Red]-"R$" #,##0.00';
+  const rascunho = ehRascunho(d);
+  /** Rascunho: primeira linha de toda aba e cabeçalho de impressão dizem que não está aprovado. */
+  const novaAba = (nome: string) => {
+    const w = wb.addWorksheet(nome);
+    if (rascunho) {
+      w.headerFooter.oddHeader = `&C&"Arial,Bold"&KB23A1C${MARCA_RASCUNHO}`;
+      const r = w.addRow([`${MARCA_RASCUNHO}: memória de cálculo sem versão aprovada. Não protocole.`]);
+      r.font = { bold: true, color: { argb: "FFB23A1C" } };
+    }
+    return w;
+  };
   // C4: nomes de aba únicos (postos com nomes parecidos não colidem mais)
   const usados = new Set(["comparativo", "retroativo"]);
 
@@ -385,7 +412,7 @@ export async function planilhaXlsx(pedidoId: string, contaId: string) {
   ] as const) {
     const r = calcularPlanilha(planilha as unknown as PlanilhaCustos);
     for (const posto of r.postos) {
-      const ws = wb.addWorksheet(nomeAbaUnico(`${rotulo} - ${posto.nome}`, usados));
+      const ws = novaAba(nomeAbaUnico(`${rotulo} - ${posto.nome}`, usados));
       ws.columns = [{ width: 52 }, { width: 18 }, { width: 70 }, { width: 40 }];
       ws.addRow([`${rotulo} · ${posto.nome} · ${posto.quantidade} posto(s)`]).font = { bold: true, size: 13 };
       ws.addRow([`Contrato ${p.contrato.numero} · ${p.contrato.orgao}`]);
@@ -412,7 +439,7 @@ export async function planilhaXlsx(pedidoId: string, contaId: string) {
     }
   }
 
-  const ws = wb.addWorksheet("Comparativo");
+  const ws = novaAba("Comparativo");
   ws.columns = [{ width: 22 }, { width: 46 }, { width: 16 }, { width: 16 }, { width: 16 }, { width: 12 }, { width: 40 }];
   ws.addRow(["Tipo de posto", "Item", "Antes", "Agora", "Variação", "Variação %", "Fonte"]).font = { bold: true };
   for (const l of comp.linhas) {
@@ -433,7 +460,7 @@ export async function planilhaXlsx(pedidoId: string, contaId: string) {
   }
 
   if (calc.retroativo) {
-    const wr = wb.addWorksheet("Retroativo");
+    const wr = novaAba("Retroativo");
     wr.columns = [{ width: 14 }, { width: 10 }, { width: 50 }, { width: 16 }];
     wr.addRow(["Competência", "Dias", "Conta", "Valor"]).font = { bold: true };
     for (const mm of calc.retroativo.meses) {
@@ -456,21 +483,24 @@ export async function pacoteZip(pedidoId: string, contaId: string, opcoes: { ras
   if (!opcoes.rascunho) await validarDocumentoFinal(d.p);
   const n = d.p.contrato.numero.replace(/[^\w.-]+/g, "-");
   const zip = new JSZip();
-  zip.file(`01-oficio-contrato-${n}.docx`, await oficioDocx(pedidoId, contaId));
-  zip.file(`01-oficio-contrato-${n}.pdf`, await oficioPdf(pedidoId, contaId));
-  zip.file(`02-planilha-contrato-${n}.xlsx`, await planilhaXlsx(pedidoId, contaId));
-  zip.file(`03-memoria-de-calculo-contrato-${n}.pdf`, await memoriaPdf(pedidoId, contaId));
+  // rascunho: cada arquivo do pacote leva RASCUNHO no nome, não só o .zip
+  const rascunho = !!opcoes.rascunho || ehRascunho(d);
+  const add = (nome: string, conteudo: Buffer | Uint8Array) => zip.file(rascunho ? `RASCUNHO-${nome}` : nome, conteudo);
+  add(`01-oficio-contrato-${n}.docx`, await oficioDocx(pedidoId, contaId));
+  add(`01-oficio-contrato-${n}.pdf`, await oficioPdf(pedidoId, contaId));
+  add(`02-planilha-contrato-${n}.xlsx`, await planilhaXlsx(pedidoId, contaId));
+  add(`03-memoria-de-calculo-contrato-${n}.pdf`, await memoriaPdf(pedidoId, contaId));
   const docs = [...d.p.documentos];
   let i = 4;
   // parecer de 28/11/2026 (A5): os 7 documentos da jornada (requerimento, fundamentação, memória, planilha, retroativo, minuta, anexos)
   if (d.p.gatilho === "JORNADA_EC141") {
-    zip.file(`${String(i++).padStart(2, "0")}-fundamentacao-normativa-contrato-${n}.pdf`, await fundamentacaoPdf(pedidoId, contaId));
-    zip.file(`${String(i++).padStart(2, "0")}-demonstrativo-retroativo-contrato-${n}.pdf`, await retroativoPdf(pedidoId, contaId));
-    zip.file(`${String(i++).padStart(2, "0")}-minuta-aditivo-contrato-${n}.pdf`, await minutaAditivoPdf(pedidoId, contaId));
+    add(`${String(i++).padStart(2, "0")}-fundamentacao-normativa-contrato-${n}.pdf`, await fundamentacaoPdf(pedidoId, contaId));
+    add(`${String(i++).padStart(2, "0")}-demonstrativo-retroativo-contrato-${n}.pdf`, await retroativoPdf(pedidoId, contaId));
+    add(`${String(i++).padStart(2, "0")}-minuta-aditivo-contrato-${n}.pdf`, await minutaAditivoPdf(pedidoId, contaId));
   }
   for (const doc of docs) {
     try {
-      zip.file(`${String(i++).padStart(2, "0")}-anexo-${doc.nome}`, await lerArquivo(doc.caminho));
+      add(`${String(i++).padStart(2, "0")}-anexo-${doc.nome}`, await lerArquivo(doc.caminho));
     } catch {
       throw new ErroUsuario(`O anexo ${doc.nome} não foi encontrado no armazenamento. Reenvie o arquivo antes de gerar o pacote.`);
     }
@@ -490,6 +520,7 @@ export async function fundamentacaoPdf(pedidoId: string, contaId: string) {
   const m = marca(d);
   const enq = p.jornadaEnquadramento as Enquadramento | null;
   const pdf = await Pdf.criar(`Fundamentação normativa · Contrato ${c.numero} · ${m.nome}`, m.cor, await logoDe(m.logo));
+  marcarRascunho(pdf, d);
   if (simulacaoJornada(d)) pdf.selo(MARCA_SIMULACAO_JORNADA, COR.carimbo);
   pdf.titulo("Fundamentação normativa");
   pdf.texto(`Contrato ${c.numero} · ${c.orgao} · ${c.empresa.razaoSocial}`, { tam: 11, negrito: true, espaco: 2 });
@@ -540,6 +571,7 @@ export async function retroativoPdf(pedidoId: string, contaId: string) {
   const c = p.contrato;
   const m = marca(d);
   const pdf = await Pdf.criar(`Demonstrativo retroativo · Contrato ${c.numero} · ${m.nome}`, m.cor, await logoDe(m.logo));
+  marcarRascunho(pdf, d);
   if (simulacaoJornada(d)) pdf.selo(MARCA_SIMULACAO_JORNADA, COR.carimbo);
   pdf.titulo("Demonstrativo retroativo por competência");
   pdf.texto(`Contrato ${c.numero} · ${c.orgao} · ${c.empresa.razaoSocial}`, { tam: 11, negrito: true, espaco: 2 });
@@ -577,6 +609,7 @@ export async function minutaAditivoPdf(pedidoId: string, contaId: string) {
   const manter = p.cenarioJornada !== "REDUZIR_HORAS";
   const pdf = await Pdf.criar(`Minuta de termo aditivo · Contrato ${c.numero} · gerada por ${m.nome}`, m.cor, await logoDe(m.logo));
   pdf.selo("MINUTA, revise com seu jurídico", COR.carimbo);
+  marcarRascunho(pdf, d);
   if (simulacaoJornada(d)) pdf.selo(MARCA_SIMULACAO_JORNADA, COR.carimbo);
   pdf.titulo(`Termo aditivo nº ____ ao Contrato nº ${c.numero}`);
   const blocos = [

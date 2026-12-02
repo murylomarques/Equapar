@@ -21,7 +21,7 @@ import {
 import { Alerta, CabecalhoPagina } from "@/components/ui/estrutura";
 import { FormAcao } from "@/components/form-acao";
 import { BotaoEnvio } from "@/components/botao-envio";
-import { CampoData, CampoSelect, CampoTexto } from "@/components/ui/campos";
+import { CampoData, CampoDinheiro, CampoSelect, CampoTexto } from "@/components/ui/campos";
 import { enviarEmailTeste, marcarRevisaoResolvida, registrarTempo, salvarMetricaMensal } from "./acoes";
 import { faturasParaRevisar, MOTIVO_REVISAO } from "@/lib/cobranca-servidor";
 import { avisosOperacao, TEXTO_AVISO } from "@/lib/avisos-operacao";
@@ -271,8 +271,8 @@ export default async function PainelInterno() {
           <FormAcao action={salvarMetricaMensal} className="pilha-8">
             <div className="linha-form">
               <CampoSelect nome="mes" rotulo="Mês" valorInicial={mesAtual} opcoes={[...meses].reverse().map((m) => ({ valor: m, rotulo: m }))} />
-              <CampoTexto nome="custoAquisicao" rotulo="Custo de aquisição no mês (R$)" opcional inputMode="decimal" valorInicial={metricas.get(mesAtual)?.custoAquisicao?.toString() ?? ""} />
-              <CampoTexto nome="margemPct" rotulo="Margem bruta (%)" opcional inputMode="decimal" valorInicial={metricas.get(mesAtual)?.margemPct?.toString() ?? ""} />
+              <CampoDinheiro nome="custoAquisicao" rotulo="Custo de aquisição no mês" opcional valorInicial={metricas.get(mesAtual)?.custoAquisicao?.toFixed(2) ?? null} />
+              <CampoTexto nome="margemPct" rotulo="Margem bruta (%)" opcional inputMode="decimal" valorInicial={metricas.get(mesAtual)?.margemPct?.toString().replace(".", ",") ?? ""} />
             </div>
             <BotaoEnvio className="btn">Salvar números do mês</BotaoEnvio>
           </FormAcao>

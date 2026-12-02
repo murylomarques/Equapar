@@ -8,6 +8,7 @@ import { lerData } from "@/lib/format";
 import { podeVerPainel, TIPOS_TEMPO } from "@/lib/metricas";
 import { enviarEmailDeTeste } from "@/lib/mensagens";
 import { resolverRevisao } from "@/lib/cobranca-servidor";
+import { erroNumeroBr, lerNumeroBr } from "@/lib/numero-br";
 
 /** Só quem está em PAINEL_EMAILS mexe no painel interno. */
 async function donoDoPainel() {
@@ -16,7 +17,14 @@ async function donoDoPainel() {
   return ctx;
 }
 
-const numero = (v: string) => (v.trim() === "" ? null : Number(v.replace(/\./g, "").replace(",", ".")));
+/** Regra única de número (lerNumeroBr): "1800.00" é 1800, nunca 180000; o ambíguo ("1.800") volta como erro. */
+function numero(v: string): number | null | { erro: string } {
+  if (v.trim() === "") return null;
+  const r = lerNumeroBr(v);
+  const erro = erroNumeroBr(r);
+  if (erro || !r || "ambiguo" in r) return { erro: erro ?? "Número inválido." };
+  return r.n;
+}
 
 /** 5.4: custo de aquisição e margem do mês, informados pelo dono. Campo vazio apaga o número. */
 export async function salvarMetricaMensal(_: Resultado, fd: FormData): Promise<Resultado> {
@@ -26,6 +34,8 @@ export async function salvarMetricaMensal(_: Resultado, fd: FormData): Promise<R
     if (!/^\d{4}-\d{2}$/.test(mes)) return { erro: "Mês inválido." };
     const custo = numero(texto(fd, "custoAquisicao"));
     const margem = numero(texto(fd, "margemPct"));
+    if (typeof custo === "object" && custo) return { erro: "Custo de aquisição inválido.", campos: { custoAquisicao: custo.erro } };
+    if (typeof margem === "object" && margem) return { erro: "Margem inválida.", campos: { margemPct: margem.erro.replace("1.800,00", "12,50") } };
     if (custo != null && !(custo >= 0)) return { erro: "Custo de aquisição inválido.", campos: { custoAquisicao: "Digite um valor em reais." } };
     if (margem != null && !(margem >= -100 && margem <= 100)) return { erro: "Margem inválida.", campos: { margemPct: "Digite uma porcentagem entre -100 e 100." } };
     const data = { custoAquisicao: custo == null ? null : custo.toFixed(2), margemPct: margem == null ? null : margem.toFixed(2) };

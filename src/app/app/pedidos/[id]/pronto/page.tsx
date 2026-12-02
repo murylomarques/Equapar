@@ -17,7 +17,7 @@ import { aprovarMemoria, cancelarLancamento, gerarCobranca, marcarRecebido, novo
 import { HistoricoOrgao } from "@/components/historico-orgao";
 import { jornadaEmSimulacao, MARCA_SIMULACAO_JORNADA } from "@/lib/jornada-acesso";
 import { resumoFinanceiro } from "@/lib/financeiro-pedido";
-import { aprovacaoValida } from "@/lib/pedido-regras";
+import { versaoFinalValida } from "@/lib/pedido-regras";
 
 export const metadata: Metadata = { title: "Pedido | Equapar" };
 
@@ -49,7 +49,7 @@ export default async function Pronto({ params }: { params: Promise<{ id: string 
   const hoje = paraInputData(hojeUTC());
   const c = calc.comparacao && !calc.comparacao.erros.length ? calc.comparacao : null;
   const financeiro = resumoFinanceiro(p.retroativoAprovado ?? p.valorDeferido ?? 0, notas, baixas);
-  const versaoFinal = aprovacaoValida(p) && !!p.memoriaVersaoAprovadaId;
+  const versaoFinal = versaoFinalValida(p);
   // com a versão atual pendente, aprovar é a ação principal; as demais ficam secundárias
   const aprovarPrimeiro = !versaoFinal && podeNaConta(ctx, "aprovar_memoria");
 

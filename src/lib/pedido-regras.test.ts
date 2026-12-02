@@ -99,7 +99,7 @@ describe("C3: pendências para gerar", () => {
   });
 });
 
-import { aprovacaoValida, hashCalculo } from "./pedido-regras";
+import { aprovacaoValida, hashCalculo, versaoFinalValida } from "./pedido-regras";
 
 describe("C2.3: assinatura da base do cálculo", () => {
   const p = {
@@ -120,6 +120,15 @@ describe("C2.3: assinatura da base do cálculo", () => {
     expect(aprovacaoValida({ ...aprovado, planilhaAgora: pl("1900", "cl. 4ª") as never })).toBe(false);
     expect(aprovacaoValida({ ...aprovado, memoriaAprovadaEm: null })).toBe(false);
     expect(aprovacaoValida({ ...aprovado, hashCalculo: null })).toBe(true); // aprovação anterior à assinatura
+  });
+  it("documento só sai como versão final com assinatura igual e versão aprovada registrada", () => {
+    const final = { ...p, memoriaAprovadaEm: new Date(), hashCalculo: hashCalculo(p), memoriaVersaoAprovadaId: "v1" };
+    expect(versaoFinalValida(final)).toBe(true);
+    expect(versaoFinalValida({ ...final, hashCalculo: null })).toBe(false); // aprovação antiga: rascunho no documento
+    expect(versaoFinalValida({ ...final, memoriaVersaoAprovadaId: null })).toBe(false);
+    expect(versaoFinalValida({ ...final, planilhaAgora: pl("1900", "cl. 4ª") as never })).toBe(false); // rascunho alterado
+    expect(versaoFinalValida({ ...final, dataBase: new Date(Date.UTC(2026, 5, 1)) })).toBe(false); // data-base alterada
+    expect(versaoFinalValida({ ...final, memoriaAprovadaEm: null })).toBe(false);
   });
   it("invalida a aprovação quando o protocolo ou apostilamento define o corte efetivo", () => {
     const protocolo = { ...p, retroContarAte: "DATA_PROTOCOLO" as const };

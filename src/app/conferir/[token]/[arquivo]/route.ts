@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { memoriaPdf, planilhaXlsx } from "@/lib/documentos";
 import { cabecalhoAnexo } from "@/lib/arquivo-tipo";
 import { ErroUsuario } from "@/lib/acao";
-import { aprovacaoValida } from "@/lib/pedido-regras";
+import { versaoFinalValida } from "@/lib/pedido-regras";
 import { MENSAGEM_CONFERENCIA } from "@/lib/conferencia";
 import { abrirConferencia, registrarAcessoConferencia } from "@/lib/conferencia-servidor";
 
@@ -30,7 +30,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ toke
     return new NextResponse(new Uint8Array(buf), {
       headers: {
         "content-type": a.mime,
-        "content-disposition": cabecalhoAnexo(`${aprovacaoValida(p) ? "" : "RASCUNHO-"}${a.nome}-contrato-${n}.${ext}`),
+        "content-disposition": cabecalhoAnexo(`${versaoFinalValida(p) ? "" : "RASCUNHO-"}${a.nome}-contrato-${n}.${ext}`),
         "cache-control": "no-store",
         "x-robots-tag": "noindex",
       },

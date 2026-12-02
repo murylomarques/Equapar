@@ -2,6 +2,20 @@
 
 Registra principalmente mudanças de **regra de cálculo** (versão em `VERSAO_REGRA`, `src/lib/calculo/motor.ts`) e de comportamento que o cliente percebe.
 
+## Números e rascunho (01/12/2026)
+
+### Regra de cálculo
+
+- Nenhuma mudança: a versão da regra continua a mesma.
+
+### Comportamento
+
+- **Regra única de número** (`src/lib/numero-br.ts`): "1800.00" é 1800 (nunca 180000), "1.800,00" segue o padrão brasileiro e "1.800" isolado não é adivinhado (a pessoa confirma). Usada na importação de Excel, nas sugestões da convenção e no painel interno.
+- **Sugestões da convenção**: "1.800" não vira mais R$ 1,80; percentual guarda até 4 casas (8,3333); reais até 2.
+- **Painel interno**: custo de aquisição "1800.00" não vira mais 180000, e salvar de novo sem editar não multiplica o valor.
+- **Rascunho dentro do arquivo**: documento sem versão aprovada (memória, ofício PDF/Word, planilha, fundamentação, retroativo, minuta) sai com "RASCUNHO — NÃO APROVADO" no próprio conteúdo, em todas as páginas e abas; no pacote rascunho, cada arquivo leva RASCUNHO no nome.
+- **Selo "MEMÓRIA APROVADA"** só aparece na versão final (aprovação com assinatura do cálculo e versão registrada).
+
 ## Preços revistos (29/11/2026, noite)
 
 - Carteira: **R$ 6 por posto, mínimo R$ 497** (era R$ 4 e R$ 297). Pacote Jornada: **R$ 1.490 / R$ 2.490** (era R$ 990 / R$ 1.990). Anual segue 12 pelo preço de 10.

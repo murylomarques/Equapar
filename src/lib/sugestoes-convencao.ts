@@ -5,6 +5,7 @@
  */
 import type { PlanilhaCustos } from "./calculo/tipos";
 import type { LeituraConvencao, LinhaParaConvencao } from "./ia";
+import { lerNumeroBr } from "./numero-br";
 
 export interface ItemSugestao {
   postoId: string;
@@ -36,12 +37,18 @@ export function linhasParaConvencao(p: PlanilhaCustos): LinhaParaConvencao[] {
   );
 }
 
-/** Número como a IA devolveu ("1.820,00", "1820.00", "8,33") para o formato da planilha ("1820.00"). Inválido: null. */
-export function normalizarNumero(v: string): string | null {
-  let s = v.trim().replace(/^R\$\s*/, "").replace(/%$/, "").trim();
-  if (/,\d{1,4}$/.test(s)) s = s.replace(/\./g, "").replace(",", ".");
-  if (!/^-?\d+(\.\d+)?$/.test(s)) return null;
-  return Number(s).toFixed(2);
+/**
+ * Número como a IA devolveu ou a pessoa corrigiu ("1.820,00", "1820.00", "8,3333") para o formato da planilha.
+ * Usa a regra única de lerNumeroBr: "1.800" (milhar ou decimal?) não é adivinhado e volta null.
+ * Valor em reais: até 2 casas. Percentual: até 4 casas, como no editor da planilha. Fora disso: null.
+ */
+export function normalizarNumero(v: string, tipo?: "VALOR" | "PERCENTUAL"): string | null {
+  // linha de percentual: "8,333" só pode ser decimal
+  const r = lerNumeroBr(tipo === "PERCENTUAL" && !/%\s*$/.test(v) ? `${v}%` : v);
+  if (!r || "ambiguo" in r) return null;
+  const max = tipo === "VALOR" ? 2 : 4;
+  if (r.casas > max) return null;
+  return r.casas <= 2 ? r.n.toFixed(2) : r.n.toFixed(r.casas);
 }
 
 /** Fica só o que aponta para uma linha que existe e tem número válido; uma sugestão por linha. */
@@ -50,7 +57,7 @@ export function filtrarSugestoes(leitura: LeituraConvencao, linhas: LinhaParaCon
   const out: ItemSugestao[] = [];
   for (const s of leitura.sugestoes) {
     const l = linhas.find((x) => x.postoId === s.postoId && x.linhaId === s.linhaId);
-    const valorNovo = normalizarNumero(s.valorNovo);
+    const valorNovo = l ? normalizarNumero(s.valorNovo, l.tipo) : null;
     const chave = `${s.postoId}:${s.linhaId}`;
     if (!l || valorNovo == null || vistos.has(chave)) continue;
     vistos.add(chave);

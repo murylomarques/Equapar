@@ -1121,9 +1121,9 @@ export async function aplicarSugestoesConvencao(_: Resultado, fd: FormData): Pro
     for (const it of sug.itens) {
       const k = `${it.postoId}:${it.linhaId}`;
       if (fd.get(`ok:${k}`) !== "on") continue;
-      const valor = normalizarNumero(texto(fd, `valor:${k}`) || it.valorNovo);
+      const valor = normalizarNumero(texto(fd, `valor:${k}`) || it.valorNovo, it.tipo);
       if (valor == null) {
-        campos[`valor:${k}`] = "Digite um número.";
+        campos[`valor:${k}`] = it.tipo === "PERCENTUAL" ? "Digite o percentual com até 4 casas, por exemplo 8,3333." : "Digite o valor com vírgula nos centavos, por exemplo 1.800,00.";
         continue;
       }
       confirmadas.push({ postoId: it.postoId, linhaId: it.linhaId, valor, fonte: fonteDaSugestao(it.clausula, it.pagina) });

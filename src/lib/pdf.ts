@@ -43,6 +43,10 @@ export class Pdf {
   rodape = "";
   acento: RGB = COR.verde;
   logo: Awaited<ReturnType<PDFDocument["embedPng"]>> | null = null;
+  /** Selos já desenhados na primeira página: o próximo vai logo abaixo, sem sobrepor. */
+  private selos = 0;
+  /** Texto repetido em diagonal em TODAS as páginas (ex.: RASCUNHO), aplicado ao salvar. */
+  private dagua: string | null = null;
 
   /** `logo`: PNG ou JPG da assessoria, desenhado no canto superior direito da primeira página. */
   static async criar(rodape: string, acento?: RGB | null, logo?: { bytes: Uint8Array; tipo: "png" | "jpg" } | null) {
@@ -138,7 +142,8 @@ export class Pdf {
     const w = this.negrito.widthOfTextAtSize(limpar(t), tam) + 16;
     this.garantir(26);
     const x = this.largura - this.margem - w;
-    const y = this.altura - this.margem - 22 - (this.logo ? 48 : 0); // abaixo do logo, se houver
+    const y = this.altura - this.margem - 22 - (this.logo ? 48 : 0) - this.selos * 26; // abaixo do logo e dos selos anteriores
+    this.selos++;
     this.page.drawRectangle({ x, y, width: w, height: 20, borderColor: cor, borderWidth: 1.5, rotate: degrees(-2) });
     this.page.drawText(limpar(t), { x: x + 8, y: y + 6, size: tam, font: this.negrito, color: cor, rotate: degrees(-2) });
   }
@@ -169,7 +174,20 @@ export class Pdf {
     this.y -= 8;
   }
 
+  /** Marca d'água diagonal em todas as páginas (as que já existem e as que vierem), aplicada em bytes(). */
+  marcaDagua(t: string) {
+    this.dagua = limpar(t);
+  }
+
   async bytes() {
+    if (this.dagua) {
+      const tam = 46;
+      const w = this.negrito.widthOfTextAtSize(this.dagua, tam);
+      for (const pg of this.doc.getPages()) {
+        pg.drawText(this.dagua, { x: (this.largura - w * 0.7) / 2, y: this.altura / 2 - w * 0.35, size: tam, font: this.negrito, color: COR.carimbo, opacity: 0.16, rotate: degrees(45) });
+        pg.drawText(this.dagua, { x: this.margem, y: 40, size: 9, font: this.negrito, color: COR.carimbo });
+      }
+    }
     return Buffer.from(await this.doc.save());
   }
 }

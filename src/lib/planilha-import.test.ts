@@ -74,6 +74,22 @@ describe("importarExcel", () => {
     expect(r.naoLidas).toContainEqual(expect.objectContaining({ texto: "Valor ambíguo", impeditiva: true, status: "PENDENTE", celula: "C5" }));
   });
 
+  it("cenário de homologação: 1800.00 e campo sem resultado na mesma aba", async () => {
+    const wb = new ExcelJS.Workbook();
+    const a = wb.addWorksheet("Vigilante 12x36");
+    a.addRow(["", "MÓDULO 1", ""]);
+    a.addRow(["A", "Salário base", "1800.00"]);
+    a.addRow(["B", "Adicional noturno", { formula: "C2*0.2" }]); // fórmula sem resultado salvo
+    a.addRow(["C", "Gratificação", ""]); // campo vazio
+    const r = await importarExcel(Buffer.from(await wb.xlsx.writeBuffer()));
+    const sal = r.planilha.tipos[0].linhas.find((l) => l.descricao === "Salário base")!;
+    expect(sal.valor).toBe("1800");
+    expect(Number(sal.valor)).not.toBe(180000);
+    expect(r.planilha.tipos[0].linhas.some((l) => l.descricao === "Adicional noturno")).toBe(false);
+    expect(r.naoLidas).toContainEqual(expect.objectContaining({ texto: "Adicional noturno", motivo: "Fórmula sem resultado salvo utilizável", impeditiva: true, status: "PENDENTE" }));
+    expect(r.naoLidas).toContainEqual(expect.objectContaining({ texto: "Gratificação", impeditiva: true, status: "PENDENTE" }));
+  });
+
   it("lê múltiplas abas e fórmulas somente quando há resultado salvo", async () => {
     const wb = new ExcelJS.Workbook();
     const a = wb.addWorksheet("Posto A");
